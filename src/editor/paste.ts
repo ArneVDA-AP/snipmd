@@ -1,4 +1,5 @@
 // Screenshot paste (SPEC §6.3): text wins over an image, Ctrl+Shift+V never saves an image.
+import { StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { saveImage } from '../ipc';
 import type { SavedImage } from '../types';
@@ -10,48 +11,109 @@ import { markPasteVisible } from '../perf';
 import { petMoment } from '../pet';
 import { IS_MAC } from '../platform';
 
-/** One `![snip](link)` line per link, as one block below the line holding `at` (default: the cursor), in one transaction. */
-function insertLinks(tabId: string, links: string[], at?: number): void {
+/** Where images still being saved will land. */
+interface Place {
+  id: number;
+  pos: number;
+  /** It started on an empty line, so the images go above text typed there meanwhile. */
+  emptyLine: boolean;
+  /** The user typed or moved the cursor since. */
+  moved: boolean;
+}
+
+const hold = StateEffect.define<Place>();
+/** The images of this place are in the text, or will not come. */
+const letGo = StateEffect.define<number>();
+
+/** The places held in a document, moved along with every edit until their images land. */
+const places = StateField.define<readonly Place[]>({
+  create: () => [],
+  update(held, tr) {
+    const gone = tr.effects.find((e) => e.is(letGo))?.value;
+    if (held.length > 0 && (tr.docChanged || !tr.newSelection.eq(tr.startState.selection))) {
+      held = held.map((p) => {
+        // Text typed at a place goes after it. Images landing there keep the order they were pasted in.
+        const after = gone !== undefined && gone < p.id;
+        return { ...p, pos: tr.changes.mapPos(p.pos, after ? 1 : -1), moved: p.moved || !after };
+      });
+    }
+    if (gone !== undefined) held = held.filter((p) => p.id !== gone);
+    for (const e of tr.effects) if (e.is(hold)) held = [...held, e.value];
+    return held;
+  }
+});
+
+function placeAt(state: EditorState, id: number, at?: number): Place {
+  const pos = Math.min(at ?? state.selection.main.head, state.doc.length);
+  return { id, pos, emptyLine: state.doc.lineAt(pos).length === 0, moved: false };
+}
+
+let lastPlace = 0;
+
+/** Holds the place for images about to be saved: `at`, or the cursor. `placeImages` lets it go. */
+export function holdPlace(tabId: string, at?: number): number {
+  const id = ++lastPlace;
+  const state = getState(tabId);
+  if (state) applyToTab(tabId, { effects: hold.of(placeAt(state, id, at)) });
+  return id;
+}
+
+/** One `![snip](link)` line per link, as one block at the held place, in one transaction. */
+function insertLinks(tabId: string, links: string[], id: number): void {
   const state = getState(tabId);
   if (!state) return;
-  const doc = state.doc;
-  const line = doc.lineAt(Math.min(at ?? state.selection.main.head, doc.length));
+  const place = state.field(places, false)?.find((p) => p.id === id) ?? placeAt(state, id);
+  const { doc, selection } = state;
+  const line = doc.lineAt(place.pos);
   const block = links.map((l) => `![snip](${l})`).join('\n');
+  const effects = letGo.of(id);
+  if (place.emptyLine && line.length > 0 && place.pos === line.from) {
+    const changes = state.changes({ from: place.pos, insert: `${block}\n` });
+    applyToTab(tabId, { changes, selection: selection.map(changes, 1), effects });
+    return;
+  }
   const from = line.length === 0 ? line.from : line.to;
   let insert = line.length === 0 ? block : `\n${block}`;
+  if (place.moved && doc.lineAt(selection.main.head).from !== line.from) {
+    applyToTab(tabId, { changes: { from, insert }, effects }); // the user went on elsewhere: the cursor stays there
+    return;
+  }
   const end = from + insert.length;
   // The cursor goes to an empty line below the images (SPEC §2): the next line when it is empty,
   // otherwise a new one, so typing never joins the text that follows.
   if (line.to >= doc.length || doc.lineAt(line.to + 1).length > 0) insert += '\n';
-  applyToTab(tabId, { changes: { from, to: line.to, insert }, selection: { anchor: end + 1 }, scrollIntoView: true });
+  applyToTab(tabId, { changes: { from, insert }, selection: { anchor: end + 1 }, effects, scrollIntoView: true });
 }
 
 /**
  * The one way saved images land in a tab (paste and drop): shown from the cache at once, linked on
- * their own lines below `at` or the cursor, and the session written immediately (SPEC §7).
+ * their own lines at the place `holdPlace` gave, and the session written immediately (SPEC §7).
+ * Without images (every save failed) it only lets the place go.
  */
-export function placeImages(tabId: string, images: SavedImage[], at?: number): void {
-  if (images.length === 0) return;
+export function placeImages(tabId: string, images: SavedImage[], place: number): void {
+  if (images.length === 0) return void applyToTab(tabId, { effects: letGo.of(place) });
   for (const i of images) primeAssetCache(tabId, i.link, i.absPath);
-  insertLinks(tabId, images.map((i) => i.link), at);
+  insertLinks(tabId, images.map((i) => i.link), place);
   scheduleSessionSave({ immediate: true });
   petMoment('clap', tabId);
 }
 
 async function pasteImage(tabId: string, file: File, start: number): Promise<void> {
+  const place = holdPlace(tabId);
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const saved = await saveImage(tabId, filePathFor(tabId), bytes);
-    placeImages(tabId, [saved]);
+    placeImages(tabId, [saved], place);
     markPasteVisible(saved.absPath, start);
   } catch (err) {
+    placeImages(tabId, [], place);
     showError('save the image', err);
   }
 }
 
 export function pasteExtension() {
   let plainPaste = false;
-  return EditorView.domEventHandlers({
+  const handlers = EditorView.domEventHandlers({
     keydown(event) {
       // On macOS this key never ends in a paste event (pastePlainText does it), so the flag would
       // linger and make the next paste from the menu skip its image.
@@ -72,6 +134,7 @@ export function pasteExtension() {
       return true;
     }
   });
+  return [places, handlers];
 }
 
 /**
