@@ -80,6 +80,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
   - Tab dirty → info bar: "<name> was changed outside SnipMD and you have changes too." Actions: Open disk version · Reload · Keep mine. "Open disk version" opens the file's current text in a new read-mode tab, next to yours; a real diff view comes later (#95). Autosave pauses for that tab until the user chooses Reload or Keep mine.
   - File gone (deleted or moved) → info bar: "<name> is no longer on disk." The tab keeps its text and turns dirty; autosave pauses. Action: Save again (writes it back to the same path while no file is there; a file there again by then is never replaced, the tab gets the changed bar above instead; a missing folder stays a write failure).
 - **Write failure** (folder deleted, drive removed, read-only): info bar with the error. The tab stays dirty, its content stays in the session, and other tabs and session saving keep working.
+- **A closed tab** whose last write was refused because its file changed or is gone is not written again until it is restored; its text stays in the closed-tabs list (§7).
 
 ### 6.2 Untitled tabs
 - Live in the session (§7) until saved or closed. They are never lost and never prompt on app close.

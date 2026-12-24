@@ -298,3 +298,41 @@ describe('a deleted note and a new note at its path', () => {
     expect(tabsMod.getTabs().map((t) => t.title)).toContain('Untitled-1.md (closed)');
   });
 });
+
+describe('a closed tab whose write is refused (#107)', () => {
+  const changed = { mtimeMs: 9, size: 9 };
+  const writesTo = (path: string) => vi.mocked(writeNote).mock.calls.filter((c) => c[0] === path).length;
+
+  beforeEach(async () => {
+    const s = session([tab({ id: 'open', title: 'open.md', filePath: 'C:/n/open.md', content: 'open', dirty: true, disk: { mtimeMs: 1, size: 4 } })]);
+    // As after a restart: the closed tab has unwritten edits, and nothing says yet that its file changed.
+    s.closedTabs = [{ tab: tab({ id: 'c', title: 'c.md', filePath: 'C:/n/c.md', content: 'mine', dirty: true, disk: { mtimeMs: 1, size: 3 } }), closedAt: Date.now() }];
+    await restore(s);
+  });
+
+  it.each([['changed', changed], ['gone', null]])('is not written again when its file is %s, and keeps its text', async (_what, now) => {
+    vi.mocked(writeNote).mockImplementation(async (p, text) => (p === 'C:/n/c.md' ? { changed: now } : { written: { mtimeMs: 2, size: text.length } }));
+    for (let i = 0; i < 3; i++) await flushDirty();
+    expect(writesTo('C:/n/c.md')).toBe(1);
+    expect(writesTo('C:/n/open.md')).toBe(1); // the other tab is written as usual
+    expect(textOf(getTab('c')!)).toBe('mine');
+    expect(getTab('c')!.dirty).toBe(true);
+  });
+
+  it('is compared with its file again once it is restored, and the choice there writes it', async () => {
+    vi.mocked(writeNote).mockImplementation(async (_p, text, _f, expected) =>
+      expected !== 'absent' && expected?.mtimeMs === changed.mtimeMs ? { written: { mtimeMs: 10, size: text.length } } : { changed });
+    vi.mocked(statNote).mockResolvedValue(changed);
+    await flushDirty();
+    await reopenClosed('c');
+    const external = await import('./external');
+    external.startExternalWatch(saving.saveTab);
+    window.dispatchEvent(new Event('blur')); // no timer: the test runs the checks
+    await external.checkTabs();
+    const bar = vi.mocked(showInfo).mock.calls.map((c) => c[0]).find((b) => b.key === 'external:c')!;
+    expect(bar.text).toBe('c.md was changed outside SnipMD and you have changes too.');
+    bar.actions!.find((a) => a.label === 'Keep mine')!.run();
+    await flush();
+    expect(getTab('c')!.dirty).toBe(false);
+  });
+});

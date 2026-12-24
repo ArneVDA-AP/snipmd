@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./pet', () => ({ petMoment: vi.fn() }));
 
 import { petMoment } from './pet';
-import { beginWrite, endWrite, inConflict, isWriting, setConflict, writeGeneration } from './diskState';
+import { beginWrite, endWrite, inConflict, isWriting, setClosedConflict, setConflict, writeGeneration } from './diskState';
 
 describe('writes in progress', () => {
   it('a tab is writing until every write that began has ended', () => {
@@ -50,5 +50,14 @@ describe('conflicts', () => {
     expect(inConflict('d')).toBe(false);
     setConflict('c', false);
     expect(inConflict('c')).toBe(false);
+  });
+
+  it('of a closed tab leave Snip calm and end the same way', () => {
+    vi.mocked(petMoment).mockClear();
+    setClosedConflict('closed');
+    expect(inConflict('closed')).toBe(true);
+    expect(petMoment).not.toHaveBeenCalled();
+    setConflict('closed', false);
+    expect(inConflict('closed')).toBe(false);
   });
 });

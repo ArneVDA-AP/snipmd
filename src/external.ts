@@ -4,7 +4,7 @@
 import type { DiskStamp, Expected, TabState } from './types';
 import { readNote, statNote } from './ipc';
 import { getTabs, loadText, markDirty, markSaved, openCopy, openTab } from './tabs';
-import { inConflict, isWriting, setConflict, writeGeneration } from './diskState';
+import { inConflict, isWriting, setClosedConflict, setConflict, writeGeneration } from './diskState';
 import { clearInfo, showError, showInfo } from './infobar';
 
 const WATCH_MS = 2000;
@@ -110,8 +110,10 @@ async function outside(tab: TabState, stamp: DiskStamp | null): Promise<void> {
 
 /** Saving calls this when Rust refused a write because the file changed or went away meanwhile. */
 export function handleRefusedWrite(id: string, stamp: DiskStamp | null): void {
+  if (inConflict(id)) return;
   const tab = openTab(id);
-  if (tab?.filePath && !inConflict(id)) void outside(tab, stamp).catch(() => {});
+  if (!tab) setClosedConflict(id);
+  else if (tab.filePath) void outside(tab, stamp).catch(() => {});
 }
 
 async function checkTab(tab: TabState): Promise<void> {
