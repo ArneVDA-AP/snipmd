@@ -116,6 +116,26 @@ describe('paste, close and save together', () => {
   });
 });
 
+describe('find in a tab', () => {
+  it('keeps its match count when the user goes to another tab and back', async () => {
+    vi.stubGlobal('requestIdleCallback', (fn: () => void) => setTimeout(fn, 0));
+    vi.stubGlobal('cancelIdleCallback', clearTimeout);
+    (await import('./settings')).initSettings(parseSettings(undefined), () => {});
+    const { openFind } = await import('./editor/search');
+    await restore(session([tab({ id: 'f1', content: 'snip and snip' }), tab({ id: 'f2', content: 'other' })]));
+    const view = reg.getView()!;
+    view.dispatch({ selection: { anchor: 0, head: 4 } });
+    openFind(view, false);
+    await tabsMod.activate('f2');
+    expect(document.querySelector('.cm-search')).toBeNull();
+    await tabsMod.activate('f1');
+    await flush();
+    await flush();
+    expect(document.querySelector('.cm-search-count')?.textContent).toBe('2 matches');
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('startup, restore and reopen', () => {
   it('no session write before the startup tabs are in place: a blur during restore keeps the old session', async () => {
     vi.mocked(readNote).mockReturnValue(new Promise(() => {}));

@@ -27,14 +27,36 @@ function keepFocus(panel: HTMLElement): void {
   });
 }
 
-const panelSetup = EditorView.updateListener.of((u) => {
-  if (!searchPanelOpen(u.state) || searchPanelOpen(u.startState)) return;
-  const panel = u.view.dom.querySelector<HTMLElement>('.cm-search');
+function setUpPanel(view: EditorView): void {
+  const panel = view.dom.querySelector<HTMLElement>('.cm-search');
   if (!panel) return;
   panel.querySelectorAll<HTMLInputElement>('input').forEach(plainField);
   keepFocus(panel);
   if (getSetting('findCount')) addCountSpan(panel);
+}
+
+const panelSetup = EditorView.updateListener.of((u) => {
+  if (searchPanelOpen(u.state) && !searchPanelOpen(u.startState)) setUpPanel(u.view);
 });
+
+/**
+ * A tab shown again with its panel open: the view builds the panel anew, without an update that opens it.
+ * Comes after `search()` in the extensions, so the panel is there when this is made.
+ */
+const panelRestore = ViewPlugin.fromClass(
+  class {
+    cancel: (() => void) | undefined;
+    constructor(view: EditorView) {
+      if (!searchPanelOpen(view.state)) return;
+      setUpPanel(view);
+      const span = view.dom.querySelector('.cm-search .cm-search-count');
+      if (span) this.cancel = idle(() => (span.textContent = countText(view.state)));
+    }
+    destroy(): void {
+      this.cancel?.();
+    }
+  }
+);
 
 const COUNT_CAP = 1000;
 
@@ -109,6 +131,7 @@ export function findExtension(): Extension {
   return [
     search({ top: true }),
     panelSetup,
+    panelRestore,
     matchCount,
     EditorState.phrases.of(PHRASES),
     // Replace is Cmd+Option+F on macOS, where Cmd+H hides the app (SPEC §13).
