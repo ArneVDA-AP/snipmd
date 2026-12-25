@@ -174,7 +174,7 @@ WebView2 takes about 0.6 s to start before any page loads, and an app cannot sho
 | In the tab strip: arrows, `Home`, `End` / `Enter` / `Delete` | Move between tabs / open / close |
 | `Esc` in an info bar | Dismiss it (a pending choice, such as a conflict, stays) |
 
-A held key acts once, except moving between tabs. On macOS, §13 maps these keys.
+A held key acts once, except moving between tabs, and `Ctrl+Backspace`, `Ctrl+Delete`, `Ctrl+Left` and `Ctrl+Right` while editing text: they repeat in the note and in the app's own fields (find, first save, command menu). On macOS, §13 maps these keys.
 
 ## 11. Opening files
 

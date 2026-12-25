@@ -63,6 +63,9 @@ const CLOSE_WAIT_MS = 3000;
 /** Ctrl+1..Ctrl+9 by key position, so AZERTY (where e.key of Ctrl+1 is `&`) works too. */
 const DIGIT = /^(?:Digit|Numpad)([1-9])$/;
 
+/** With Ctrl these delete or move by word in a text field; the note's own are CodeMirror's. */
+const WORD_KEY = /^(?:Backspace|Delete|ArrowLeft|ArrowRight)$/;
+
 /** Find in read mode goes back to writing first: the panel searches the text you can change. */
 async function findInRead(replace: boolean): Promise<void> {
   await toggleMode();
@@ -185,7 +188,9 @@ function registerKeys(titlebar: Titlebar): void {
       return;
     }
     if (!commandKey(e) || e.altKey) return;
-    // A held key acts once (a held Ctrl+W would empty the window); only moving between tabs repeats.
+    // A held key acts once (a held Ctrl+W would empty the window); only moving between tabs repeats,
+    // and editing by word in a field, which the webview does itself.
+    if (e.repeat && WORD_KEY.test(e.key) && e.target instanceof HTMLInputElement) return;
     if (e.repeat && e.key !== 'Tab' && !DIGIT.test(e.code)) return e.preventDefault();
     const id = commandFor(e);
     const run = tabKeyFor(e) ?? (id && (() => runCommand(id)));

@@ -219,6 +219,21 @@ describe('titlebar', () => {
     expect(w.defaultPrevented).toBe(true);
     calledOnly(m.cycle);
   });
+
+  it('a held Ctrl+Backspace, Ctrl+Delete or Ctrl+Arrow repeats in a field; a held Ctrl+V there and a held Ctrl+W do not', () => {
+    const field = document.createElement('input');
+    document.body.append(field);
+    const held = (key: string, at: EventTarget = field) => {
+      const e = new KeyboardEvent('keydown', { key, ctrlKey: true, repeat: true, bubbles: true, cancelable: true });
+      at.dispatchEvent(e);
+      return e.defaultPrevented ? 'stopped' : 'repeats';
+    };
+    expect(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight'].map((k) => held(k))).toEqual(['repeats', 'repeats', 'repeats', 'repeats']);
+    expect(['v', 'w', 'Enter'].map((k) => held(k))).toEqual(['stopped', 'stopped', 'stopped']);
+    expect(held('Backspace', document.body)).toBe('stopped'); // no field, nothing to edit
+    field.remove();
+    calledOnly(undefined as never);
+  });
 });
 
 describe('find in read mode', () => {
