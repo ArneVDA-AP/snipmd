@@ -71,6 +71,29 @@ describe('find and replace panel', () => {
   });
 });
 
+/** Shows another tab in the view and comes back, as tabs.ts does. */
+function switchTabs(v: EditorView): void {
+  const state = v.state;
+  v.setState(EditorState.create({ doc: 'other tab', extensions: [findExtension()] }));
+  expect(v.dom.querySelector('.cm-search')).toBeNull();
+  v.setState(state);
+}
+
+describe('a tab shown again with its find panel open', () => {
+  it('has plain fields and buttons that keep the focus in the field', () => {
+    const v = make('text');
+    openFind(v, false);
+    switchTabs(v);
+    for (const name of ['search', 'replace']) {
+      expect(field(v, name).getAttribute('autocomplete')).toBe('off');
+      expect(field(v, name).spellcheck).toBe(false);
+    }
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    v.dom.querySelector('.cm-search button[name=next]')!.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
+});
+
 describe('match count', () => {
   const count = (v: EditorView) => v.dom.querySelector('.cm-search-count');
   const query = (v: EditorView, search: string, regexp = false) => {
@@ -173,6 +196,20 @@ describe('match count', () => {
     v.dispatch({ selection: { anchor: 2, head: 3 } });
     vi.advanceTimersByTime(200); // the idle fallback in dom.ts
     expect(count(v)!.textContent).toBe('2 of 3');
+  });
+
+  it('is there again, once, after a switch to another tab and back', () => {
+    const v = make('x x x', 2, 3);
+    openFind(v, false);
+    query(v, 'x');
+    vi.advanceTimersByTime(300);
+    switchTabs(v);
+    vi.advanceTimersByTime(300);
+    expect(v.dom.querySelectorAll('.cm-search-count')).toHaveLength(1);
+    expect(count(v)!.textContent).toBe('2 of 3');
+    v.dispatch({ selection: { anchor: 4, head: 5 } });
+    vi.advanceTimersByTime(300);
+    expect(count(v)!.textContent).toBe('3 of 3');
   });
 
   it('adds no span when the setting is off', () => {
