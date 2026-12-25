@@ -211,6 +211,18 @@ describe('app controls only on app elements', () => {
     box.click();
     expect(reg.applyToTab).not.toHaveBeenCalled();
   });
+
+  it("a note's own controls are off, next to the app's live ones", async () => {
+    const el = await render(
+      '- [ ] task\n\n<input type="checkbox"> <input type="text"> <button>b</button> <select><option>o</option></select> <textarea>t</textarea>\n\n```\ncode\n```',
+      { copyCode: true, taskClicks: true }
+    );
+    const live = [...el.querySelectorAll('input, button, select, textarea')].filter((c) => !c.matches(':disabled'));
+    expect(live).toEqual([el.querySelector('li input'), el.querySelector('.code-copy')]);
+    const own = el.querySelector<HTMLInputElement>('p input[type=checkbox]')!;
+    own.click();
+    expect(own.checked).toBe(false);
+  });
 });
 
 describe('code blocks', () => {

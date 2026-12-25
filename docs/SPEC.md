@@ -132,7 +132,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 Opening a Markdown file from someone else must never run code or touch files.
 
 - Read mode HTML is sanitized (DOMPurify or equivalent): no scripts, no event handlers, no iframes, no `javascript:` URLs. Images only from the note's own folders or `http(s)`.
-- Read-mode controls (Copy buttons, live task checkboxes, highlighted code) are the app's, added to the sanitized DOM; a note's own HTML can neither create them nor point one at its text.
+- Read-mode controls (Copy buttons, live task checkboxes, highlighted code) are the app's, added to the sanitized DOM; a note's own HTML can neither create them nor point one at its text. A note's own form controls are shown disabled.
 - Strict CSP in `tauri.conf.json` (no `unsafe-inline` scripts, `connect-src` none beyond IPC).
 - Rust commands only read or write paths inside an **allowed set**: files the user opened (dialog, CLI, drag-drop, single-instance forward, session restore), their `<stem>.assets/` folders, and `%APPDATA%/com.snipmd.desktop/`. Relative image paths are resolved and checked to stay inside the note's folder (no `..`, no absolute paths).
 - Asset protocol scope is extended at runtime per image file the app resolved or saved, never a folder or `**/*`.
