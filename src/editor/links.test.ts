@@ -29,6 +29,31 @@ describe('rewriteImagePrefix', () => {
     expect(text('t1')).toBe(doc.replace('![a](untitled.assets/', '![a](note.assets/'));
   });
 
+  it('rewrites a URL in angle brackets and a reference definition; code and other prefixes stay', () => {
+    const doc = [
+      '![a](<untitled.assets/one two.png>)',
+      '![b](<untitled.assets-old/two.png>)',
+      '[c](<untitled.assets/link.png>)',
+      '![d][x] ![e][y]',
+      '',
+      '[x]: untitled.assets/x.png',
+      '[y]: <untitled.assets/y.png> "title"',
+      '[z]: other/untitled.assets/z.png',
+      '',
+      '```',
+      '[x]: untitled.assets/code.png',
+      '```'
+    ].join('\n');
+    open('t1', doc);
+    expect(rewriteImagePrefix('t1', MOVE)).toBe(3);
+    expect(text('t1')).toBe(
+      doc
+        .replace('![a](<untitled.assets/', '![a](<note.assets/')
+        .replace('[x]: untitled.assets/x', '[x]: note.assets/x')
+        .replace('[y]: <untitled.assets/', '[y]: <note.assets/')
+    );
+  });
+
   it('changes several links on one line', () => {
     open('t2', '![a](untitled.assets/1.png) ![b](untitled.assets/2.png)');
     expect(rewriteImagePrefix('t2', MOVE)).toBe(2);
