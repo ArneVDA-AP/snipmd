@@ -37,6 +37,8 @@ const panelSetup = EditorView.updateListener.of((u) => {
 });
 
 const COUNT_CAP = 1000;
+/** Typing, in the note or in the find field, counts as paused after this long. */
+const PAUSE_MS = 300;
 
 /** The text for the count span: 'N of M' when the main selection is a match, 'M matches', 'No matches',
  *  or empty for an empty or invalid query. Stops after COUNT_CAP matches. */
@@ -60,7 +62,10 @@ function countText(state: EditorState): string {
   return `${m} matches`;
 }
 
-/** Counts matches while the panel is open, never inside the update itself (SPEC §5). */
+/**
+ * Counts matches while the panel is open, never inside the update itself: after typing once it pauses
+ * (SPEC §5), since a count scans the whole note, and otherwise (opened, next match) when idle.
+ */
 const matchCount = ViewPlugin.fromClass(
   class {
     cancel: (() => void) | null = null;
@@ -68,15 +73,19 @@ const matchCount = ViewPlugin.fromClass(
     update(u: ViewUpdate): void {
       if (!searchPanelOpen(u.state)) return;
       const opened = !searchPanelOpen(u.startState);
-      if (opened || u.docChanged || u.selectionSet || !getSearchQuery(u.state).eq(getSearchQuery(u.startState))) this.schedule();
+      const typed = u.docChanged || !getSearchQuery(u.state).eq(getSearchQuery(u.startState));
+      if (typed && !opened) {
+        this.cancel?.();
+        const timer = setTimeout(() => this.count(), PAUSE_MS);
+        this.cancel = () => clearTimeout(timer);
+      } else if ((opened || u.selectionSet) && !this.cancel) {
+        this.cancel = idle(() => this.count());
+      }
     }
-    schedule(): void {
-      if (this.cancel) return;
-      this.cancel = idle(() => {
-        this.cancel = null;
-        const span = this.view.dom.querySelector('.cm-search .cm-search-count');
-        if (span) span.textContent = countText(this.view.state);
-      });
+    count(): void {
+      this.cancel = null;
+      const span = this.view.dom.querySelector('.cm-search .cm-search-count');
+      if (span) span.textContent = countText(this.view.state);
     }
     destroy(): void {
       this.cancel?.();
