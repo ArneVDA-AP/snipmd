@@ -72,8 +72,8 @@ function frame(rows: string[], dx: number): SVGGElement {
 /**
  * Draws every state's frames into `svg` once, side by side per state, and returns how to play one:
  * show its strip and slide it from frame to frame. `timing` is passed in so this chunk imports nothing
- * at run time. With reduced motion a state shows its first frame. An unfocused window plays nothing:
- * the idle breath and the nap need no frames nobody sees.
+ * at run time. With reduced motion a state shows its first frame, also when that setting changes while the
+ * state shows. An unfocused window plays nothing: the idle breath and the nap need no frames nobody sees.
  */
 export function drawPet(svg: SVGSVGElement, timing: Timing): (state: State) => void {
   const states = Object.keys(FRAMES) as State[];
@@ -87,7 +87,9 @@ export function drawPet(svg: SVGSVGElement, timing: Timing): (state: State) => v
   // Only what runs is paused, and only what is paused plays on: play() on a finished walk would run it again.
   window.addEventListener('blur', () => svg.getAnimations({ subtree: true }).forEach((a) => a.playState === 'running' && a.pause()));
   window.addEventListener('focus', () => svg.getAnimations({ subtree: true }).forEach((a) => a.playState === 'paused' && a.play()));
-  return (state) => {
+  let shown: State | undefined;
+  const show = (state: State) => {
+    shown = state;
     strips.forEach((g, i) => {
       g.getAnimations().forEach((a) => a.cancel());
       g.setAttribute('display', states[i] === state ? 'inline' : 'none');
@@ -102,4 +104,7 @@ export function drawPet(svg: SVGSVGElement, timing: Timing): (state: State) => v
     const a = g.animate([...keys, { ...keys[keys.length - 1], offset: 1 }], { duration: ms, iterations: runs });
     if (!document.hasFocus()) a.pause(); // the focus listener above plays it
   };
+  // The state on show again, now still or moving; a friend out of sight stays as it is.
+  still.addEventListener('change', () => shown && !svg.classList.contains('gone') && show(shown));
+  return show;
 }

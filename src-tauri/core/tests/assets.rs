@@ -94,6 +94,31 @@ mod dirs {
         assert!(copy_dir(&d.join("from"), &d.join("from")).is_err());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn copy_into_its_own_subfolder_is_refused_in_another_case() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = dir("self-case");
+        // Locked, so a copy that is not refused stops at its first file instead of nesting without end.
+        let locked = fs::OpenOptions::new().read(true).share_mode(0).open(d.join("from/a.png")).unwrap();
+        let e = copy_dir(&d.join("from"), &d.join("FROM/inner")).unwrap_err();
+        assert!(!d.join("from/inner").exists(), "the copy began: {e}");
+        assert_eq!(e.kind(), ErrorKind::InvalidInput);
+        drop(locked);
+        copy_dir(&d.join("from"), &d.join("FROM")).unwrap(); // Save As from labo.md to LABO.markdown: nothing to copy
+        copy_dir(&d.join("from"), &d.join("FROM-old")).unwrap(); // another folder, not a subfolder
+        assert_eq!(fs::read(d.join("from-old/a.png")).unwrap(), b"A");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_move_onto_itself_in_another_case_keeps_the_files() {
+        let d = dir("onto-case");
+        let e = move_dir(&d.join("from"), &d.join("FROM"));
+        assert_eq!(fs::read(d.join("from/a.png")).ok().as_deref(), Some(&b"A"[..]));
+        assert_eq!(e.unwrap_err().kind(), ErrorKind::InvalidInput);
+    }
+
     #[test]
     fn a_move_called_again_moves_what_is_left() {
         let d = dir("again");

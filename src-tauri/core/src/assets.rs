@@ -22,7 +22,11 @@ pub fn move_dir(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// Copies a folder recursively; never overwrites existing files. `to`'s parent must exist.
+/// The same folder spelled in another case (Save As from `labo.md` to `LABO.markdown`) needs no copy.
 pub fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
+    if from != to && folded(from) == folded(to) {
+        return Ok(());
+    }
     walk(from, to, false)
 }
 
@@ -44,11 +48,17 @@ fn same_file(src: &Path, dst: &Path) -> io::Result<bool> {
     }
 }
 
+/// A path as the file system compares it: on Windows without its letter case.
+fn folded(p: &Path) -> PathBuf {
+    if cfg!(windows) { p.to_string_lossy().to_lowercase().into() } else { p.into() }
+}
+
 fn walk(from: &Path, to: &Path, remove: bool) -> io::Result<()> {
     if !from.is_dir() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "source folder not found"));
     }
-    if to.starts_with(from) || from.starts_with(to) {
+    let (f, t) = (folded(from), folded(to));
+    if t.starts_with(&f) || f.starts_with(&t) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "a folder cannot be copied into itself"));
     }
     match fs::create_dir(to) {

@@ -10,7 +10,7 @@ vi.mock('../ipc', () => ({
 import { resolveAssetPath } from '../ipc';
 import { getState, initRegistry, setState } from './registry';
 import { createEditorState } from './setup';
-import { imageWidgetField, primeAssetCache } from './imageWidget';
+import { ensureResolved, imageWidgetField, primeAssetCache } from './imageWidget';
 
 const resolve = vi.mocked(resolveAssetPath);
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -106,6 +106,17 @@ describe('imageWidget', () => {
     answer('/notes/stale.png');
     await flush();
     expect(widgets(getState(a)!)[0].querySelector('img')?.getAttribute('src')).toBe('asset:///notes/primed.png');
+  });
+
+  it('a second request during a lookup waits for its result', async () => {
+    let answer!: (p: string) => void;
+    resolve.mockReturnValue(new Promise((r) => (answer = r)));
+    const id = newId();
+    open(id, '![a](slow.png)'); // the editor looks it up first
+    const reader = ensureResolved(id, 'slow.png'); // then read mode asks for the same image
+    answer('/notes/slow.png');
+    expect(await reader).toBe('asset:///notes/slow.png');
+    expect(resolve).toHaveBeenCalledTimes(1);
   });
 
   it('shows a primed image without a lookup', () => {

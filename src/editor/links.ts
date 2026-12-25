@@ -1,20 +1,24 @@
-// Rewrites image links of a tab after its images moved (first save, Save As).
+// Rewrites image links and reference definitions of a tab after its images moved (first save, Save As).
 import { ensureSyntaxTree } from '@codemirror/language';
 import type { ChangeSpec, EditorState } from '@codemirror/state';
 import type { PrefixMove } from '../types';
 import { applyToTab, getState } from './registry';
 import { imageTarget } from './imageUrl';
 
-/** Every Markdown image URL that starts with exactly `move.from`, as a change to `move.to`. */
+/** Every URL of an image or a reference definition that starts with exactly `move.from`, as a change to `move.to`. */
 function prefixChanges(state: EditorState, move: PrefixMove): ChangeSpec[] {
   const tree = ensureSyntaxTree(state, state.doc.length, 1000);
   const changes: ChangeSpec[] = [];
   tree?.iterate({
     enter(node) {
-      if (node.name !== 'Image') return;
-      const url = imageTarget(state.doc, node.node);
-      if (url && state.doc.sliceString(url.from, url.to).startsWith(move.from)) {
-        changes.push({ from: url.from, to: url.from + move.from.length, insert: move.to });
+      const image = node.name === 'Image';
+      if (!image && node.name !== 'LinkReference') return;
+      const url = image ? imageTarget(state.doc, node.node) : node.node.getChild('URL');
+      if (!url) return false;
+      const text = state.doc.sliceString(url.from, url.to);
+      const from = url.from + (text.startsWith('<') ? 1 : 0);
+      if (text.startsWith(move.from, from - url.from)) {
+        changes.push({ from, to: from + move.from.length, insert: move.to });
       }
       return false;
     }

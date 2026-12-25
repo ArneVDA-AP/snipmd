@@ -52,11 +52,13 @@ let play: ((state: State) => void) | null = null;
 let draw: typeof import('./petSprite').drawPet | undefined;
 let backTimer: ReturnType<typeof setTimeout> | undefined;
 let lastSave = 0;
+let napTimer: ReturnType<typeof setTimeout> | undefined;
 let tabEl: (id: string) => HTMLElement | undefined;
 let glanceTimer: ReturnType<typeof setTimeout> | undefined;
 let snip: Crab;
 /** The friend who wakes Snip from a nap; drawn on its first visit, then kept hidden between visits. */
 let friend: Crab | undefined;
+const friendHere = () => friend !== undefined && !friend.svg.classList.contains('gone');
 /** Bumped by every moment, so a visit that a newer moment overtook stops where it is. */
 let visit = 0;
 
@@ -90,13 +92,14 @@ const still = () => (reducedMotion ??= matchMedia('(prefers-reduced-motion: redu
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /**
- * One timer for the nap; a save only notes the time, so a save every second costs no timer. A visit
- * under way plays out first: idle is only shown at home, so Snip naps there once it is idle.
+ * One timer until the nap is due; a save only notes the time, so a save every second costs no timer. A visit
+ * under way plays out first: once Snip is idle at home it checks again, and a nap that is due starts there.
  */
 function napCheck(): void {
+  clearTimeout(napTimer);
   const left = lastSave + SLEEP_MS - Date.now();
-  if (left <= 0 && state === 'idle') show('sleep');
-  setTimeout(napCheck, left > 0 ? left : state === 'sleep' ? SLEEP_MS : 1000);
+  if (left > 0) napTimer = setTimeout(napCheck, left);
+  else if (state === 'idle') show('sleep');
 }
 
 /** Fills the tab bar's slot with Snip, idle, and shows it or not. `tab` finds a tab's element in the bar. */
@@ -142,7 +145,7 @@ function spot(id: string): number | undefined {
   const center = Math.max(tab.left + w / 2, tab.right - CLOSE_ROOM - w / 2);
   if (tab.width === 0 || center - w / 2 < strip.left || center + w / 2 > strip.right) return undefined;
   const home = slot.getBoundingClientRect();
-  return Math.round((center - (home.left + home.width / 2)) / cellPx()) * cellPx();
+  return Math.floor((center - (home.left + home.width / 2)) / cellPx()) * cellPx(); // to the left: never into the button
 }
 
 const pose = (x: number, face: number) => `translateX(${x}px) scaleX(${face})`;
@@ -203,7 +206,7 @@ function armGlance(): void {
 function glance(): void {
   if (!document.hasFocus()) return;
   armGlance();
-  if (state !== 'idle' || slot.hidden || still()) return; // idle is only shown at home, standing
+  if (state !== 'idle' || slot.hidden || still() || friendHere()) return; // idle is only shown at home, standing
   const me = visit;
   turn(snip, -1);
   setTimeout(() => me === visit && turn(snip, 1), 900);
@@ -214,7 +217,7 @@ export function petMoment(moment: Moment, tab?: string): void {
   if (moment === 'saved') {
     lastSave = Date.now();
     // A friend in view is already on its way to wake Snip: a second save changes nothing.
-    if (state === 'sleep' && snip && (friend?.svg.classList.contains('gone') ?? true)) void wakeUp();
+    if (state === 'sleep' && snip && !friendHere()) void wakeUp();
     return;
   }
   if (snip) void visitTab(moment, tab); // a moment before Snip is mounted is let go
@@ -236,11 +239,13 @@ async function visitTab(moment: Exclude<Moment, 'saved'>, tab: string | undefine
   }, ms * runs);
 }
 
-/** Home, idle, Snip looks over the bar a moment before it turns round. */
+/** Home, idle, Snip looks over the bar a moment before it turns round, and naps when that is due. */
 async function settle(me: number): Promise<void> {
   show('idle');
   await wait(LOOK_MS);
-  if (me === visit) turn(snip, 1);
+  if (me !== visit) return;
+  turn(snip, 1);
+  napCheck();
 }
 
 /** The friend, drawn on first use in the claw and body colours swapped. None before the sprites load. */
@@ -265,7 +270,10 @@ async function wakeUp(): Promise<void> {
   const me = ++visit;
   clearTimeout(backTimer);
   const f = slot.hidden || still() ? undefined : theFriend();
-  if (!f) return show('idle');
+  if (!f) {
+    show('idle');
+    return napCheck();
+  }
   const cell = cellPx();
   const away = Math.ceil((window.innerWidth - slot.getBoundingClientRect().left) / cell) * cell;
   place(f, away, 1);
