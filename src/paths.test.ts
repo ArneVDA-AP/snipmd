@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isWebUrl, normPath } from './paths';
+import { dirname, isWebUrl, normPath, samePath } from './paths';
 
 describe('isWebUrl', () => {
   it('accepts remote http(s) URLs', () => {
@@ -29,6 +29,18 @@ describe('isWebUrl', () => {
     ]) {
       expect(isWebUrl(u), u).toBe(false);
     }
+  });
+});
+
+describe('dirname', () => {
+  it('the folder of a file in a drive root keeps its slash', () => {
+    expect(dirname('E:/x.md')).toBe('E:/');
+    expect(dirname('E:\\x.md')).toBe('E:/');
+    expect(dirname('C:/n/x.md')).toBe('C:/n');
+    expect(dirname('//srv/share/x.md')).toBe('//srv/share');
+    expect(dirname('/x.md')).toBe('/');
+    // The first save builds its target from the folder; the path it holds must match the claimed one.
+    expect(samePath(`${dirname('E:/x.md')}/y.md`, 'E:/y.md')).toBe(true);
   });
 });
 

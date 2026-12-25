@@ -30,9 +30,9 @@ export function basename(p: string): string {
   return n.slice(n.lastIndexOf('/') + 1) || n;
 }
 
+/** Without a trailing slash, except for a drive root: `E:` alone is no folder, `E:/` is. */
 export function dirname(p: string): string {
-  const n = normPath(p);
-  return n.slice(0, Math.max(0, n.lastIndexOf('/')));
+  return normPath(p).replace(/[^/]*$/, '').replace(/([^:/])\/$/, '$1');
 }
 
 /** Hosts the webview serves itself (Windows spelling); a link to one reaches the app or local files. */

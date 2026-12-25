@@ -41,6 +41,8 @@ const session = (tabs: TabState[], active = tabs[0]?.id ?? ''): SessionFile => (
 const render = vi.fn();
 const onEdit = vi.fn();
 const pane = (id: string) => document.getElementById(id)!;
+/** What app.ts does at a start: the list is empty again. A restore keeps what is in it. */
+const start = () => initTabs({ editor: pane('e'), read: pane('r') }, { render } as never, onEdit);
 
 beforeEach(() => {
   vi.mocked(readNote).mockReset();
@@ -50,7 +52,7 @@ beforeEach(() => {
   render.mockReset();
   onEdit.mockReset();
   document.body.innerHTML = '<div id="e"></div><div id="r"></div>';
-  initTabs({ editor: pane('e'), read: pane('r') }, { render } as never, onEdit);
+  start();
   vi.stubGlobal('requestAnimationFrame', () => 0);
 });
 
@@ -119,6 +121,60 @@ describe('restore', () => {
     await restore(session([tab({ id: 'b', title: 'b.md', filePath: 'C:/n/b.md' })]));
     expect(getTabs()).toHaveLength(1);
     expect(getTabs()[0].filePath).toBeNull();
+  });
+
+  it('a tab made while the session is read survives the restore, stays active and has its own number', async () => {
+    let read!: () => void;
+    vi.mocked(readNote).mockReturnValueOnce(new Promise((r) => (read = () => r(note('disk')))));
+    await newUntitled(); // Ctrl+T while session.json itself is still being read
+    const first = getActiveTab()!;
+    const restoring = restore({
+      ...session([tab({ id: 'er-n', title: 'n.md', filePath: 'C:/n/n.md' }), tab({ id: 'er-u', title: 'Untitled-1', content: 'old' })]),
+      closedTabs: [{ tab: tab({ id: 'er-c', title: 'Untitled-3', content: 'closed' }), closedAt: Date.now() }]
+    });
+    await newUntitled(); // and again while its notes are
+    const second = getActiveTab()!;
+    getView()!.dispatch({ changes: { from: 0, insert: 'typed' } });
+    read();
+    await restoring;
+    expect(getTabs().map((t) => t.id)).toEqual(['er-n', 'er-u', first.id, second.id]);
+    expect(getActiveTab()?.id).toBe(second.id);
+    expect(textOf(getActiveTab()!)).toBe('typed');
+    expect(getTabs().map((t) => t.title)).toEqual(['n.md', 'Untitled-1', 'Untitled-4', 'Untitled-2']); // 3 is the closed one's
+    expect(render.mock.calls.at(-1)?.[0]).toHaveLength(4); // the strip shows them all
+  });
+
+  it('two open tabs on one path in the session become one, and differing unsaved text opens as a read copy', async () => {
+    vi.mocked(readNote).mockResolvedValue(note('disk'));
+    await restore({
+      ...session([
+        tab({ id: 'tw1', mode: 'edit', title: 't.md', filePath: 'C:/n/t.md' }),
+        tab({ id: 'tw-o', mode: 'edit', title: 'o.md', filePath: 'C:/n/o.md' }),
+        tab({ id: 'tw2', mode: 'edit', title: 'T.md', filePath: 'C:/N/T.md', dirty: true, content: 'mine' }),
+        tab({ id: 'tw3', mode: 'edit', title: 't.md', filePath: 'c:/n/t.md', dirty: true, content: 'disk' })
+      ]),
+      activeTabId: 'tw2'
+    });
+    expect(getTabs().map((t) => [t.title, t.filePath, t.mode, textOf(t)])).toEqual([
+      ['t.md', 'C:/n/t.md', 'edit', 'disk'],
+      ['T.md (closed)', null, 'read', 'mine'],
+      ['o.md', 'C:/n/o.md', 'edit', 'disk']
+    ]);
+    expect(getActiveTab()?.id).toBe('tw1');
+    expect(getView()!.state.doc.toString()).toBe('disk');
+  });
+
+  it('a note opened while the session is read joins its restored tab, and what was typed stays in a read copy', async () => {
+    let read!: () => void;
+    vi.mocked(readNote).mockReturnValueOnce(new Promise((r) => (read = () => r(note('disk'))))).mockResolvedValue(note('disk'));
+    const restoring = restore(session([tab({ id: 'ej', mode: 'edit', title: 'j.md', filePath: 'C:/n/j.md' })]));
+    await openPath('C:/n/J.md'); // a double-click in Explorer
+    getView()!.dispatch({ changes: { from: 0, insert: 'typed ' } });
+    read();
+    await restoring;
+    expect(getTabs().map((t) => [t.title, t.filePath, textOf(t)])).toEqual([['j.md', 'C:/n/j.md', 'disk'], ['J.md (closed)', null, 'typed disk']]);
+    expect(getActiveTab()?.id).toBe('ej');
+    expect(getView()!.state.doc.toString()).toBe('disk');
   });
 });
 
@@ -215,8 +271,10 @@ describe('closed-tabs list', () => {
 
   it('activates a note that is open again instead of a second tab, and opens unsaved edits as a read copy', async () => {
     vi.mocked(readNote).mockResolvedValue(note('disk'));
-    await restore(session([tab({ id: 'd', title: 'd.md', filePath: 'C:/n/d.md', dirty: true, content: 'mine' }), tab({ id: 'x2', title: 'd.md', filePath: 'C:/n/D.md' })]));
-    await closeTab('d');
+    await restore({
+      ...session([tab({ id: 'x2', title: 'd.md', filePath: 'C:/n/D.md' })]),
+      closedTabs: [{ tab: tab({ id: 'd', title: 'd.md', filePath: 'C:/n/d.md', dirty: true, content: 'mine' }), closedAt: Date.now() }]
+    });
     expect(await reopenClosed()).toBeUndefined();
     expect(petMoment).toHaveBeenCalledWith('relief', 'x2') // on the tab that is open again;
     expect(getTabs().filter((t) => t.filePath).map((t) => t.id)).toEqual(['x2']);
@@ -672,6 +730,7 @@ describe('opening notes', () => {
     await restore({ ...session([tab({ id: 'u-o', content: 'a' })]), closedTabs: [closed] });
     await newUntitled();
     expect(getActiveTab()?.title).toBe('Untitled-2');
+    start();
     await restore(session([tab({ id: 'u-o2', title: 'Untitled-54', content: 'a' })]));
     await newUntitled();
     expect(getActiveTab()?.title).toBe('Untitled-1');
@@ -748,6 +807,7 @@ describe('cursor, modes and cycling', () => {
     expect(getActiveTab()?.id).toBe('cy-c');
     await cycle(-1);
     expect(getActiveTab()?.id).toBe('cy-b');
+    start();
     await restore(session([tab({ id: 'cy-one', content: 'a' })]));
     await cycle(1);
     expect(getActiveTab()?.id).toBe('cy-one');
@@ -830,7 +890,7 @@ describe('a first save or Save As holds its path while it runs', () => {
     expect(onPath('C:/n/q.md')).toEqual(['a']);
   });
 
-  it('a second save to the path a running Save As holds is refused with the open-in-another-tab bar', async () => {
+  it('a second save to the path a running Save As holds is refused with the being-saved bar', async () => {
     vi.mocked(readNote).mockResolvedValue(note('a text'));
     await restore(session([tab({ id: 'a', title: 'a.md', filePath: 'C:/n/a.md' }), tab({ id: 'u', title: 'Untitled-1', content: 'mine' })]));
     vi.mocked(pickSavePath).mockResolvedValue('C:/n/q.md');
@@ -838,7 +898,7 @@ describe('a first save or Save As holds its path while it runs', () => {
     const saved = saveAs('a');
     await flush();
     expect(await saveTab('u')).toBe(false);
-    expect(vi.mocked(showError).mock.calls[0].slice(0, 2)).toEqual(['save Untitled-1', new Error('q.md is open in another tab')]);
+    expect(vi.mocked(showError).mock.calls[0].slice(0, 2)).toEqual(['save Untitled-1', new Error('q.md is being saved by another tab')]);
     copied();
     expect(await saved).toBe(true);
     expect(vi.mocked(writeNote).mock.calls.map((c) => c[0])).toEqual(['C:/n/q.md']);
@@ -853,7 +913,7 @@ describe('a first save or Save As holds its path while it runs', () => {
     await flush(); // the Save As copies the images
     await closeTab('a3');
     expect(await saveTab('u3')).toBe(false);
-    expect(vi.mocked(showError).mock.calls[0].slice(0, 2)).toEqual(['save Untitled-1', new Error('q3.md is open in another tab')]);
+    expect(vi.mocked(showError).mock.calls[0].slice(0, 2)).toEqual(['save Untitled-1', new Error('q3.md is being saved by another tab')]);
     copied();
     expect(await saved).toBe(true);
     expect(vi.mocked(writeNote).mock.calls.map((c) => [c[0], c[1]])).toEqual([['C:/n/q3.md', 'a text']]);

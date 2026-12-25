@@ -43,6 +43,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
   - **Clickable tasks in read mode**: on by default.
   - **Copy button on code blocks**: on by default.
   - **Match count in find**: on by default.
+  - **Spell check**: off by default (§5).
   - **Show Snip**: on by default.
 - **Snip** is an 11×11 pixel crab that lives right of the `+` button, about 22 px tall (22 px at 100%, 150% and 200%), sized to a whole number of screen pixels per cell so it stays sharp at every display scale. It reacts only to the app's own moments, never to typing: it claps when an image lands in a note (paste or drop), sighs with relief when a closed tab comes back, and looks worried for 4 seconds when a note changed outside SnipMD and a choice waits (the info bar keeps the choice; Snip does not repeat it).
   - **Walking.** Each of those moments belongs to a tab, and Snip plays it on that tab: it walks sideways along the tab bar, one cell per step, slow to start and to stop, looking where it goes. It stops left of the tab's close button, which stays free, plays the moment, walks back and looks back over the bar before it turns round. A walk takes at most 1.4 s, however far the tab. If that spot is scrolled out of the strip, Snip plays the moment where it stands. A newer moment takes it to its own tab from wherever it is.
@@ -55,6 +56,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 ## 5. Editor
 
 - CodeMirror 6, raw Markdown with light styling: headings larger, Markdown syntax characters dimmed, bold/italic rendered. No live preview (hiding syntax) in v1.
+- Spell check in the note is off by default: the webview on Windows checks in English only and underlines almost every word of a note in another language. The toggle turns it on or off in every open note at once. Code lines and the app's own fields are never checked.
 - **Inline images:** every image link `![alt](path)` that points to a local image gets a block widget directly below its line. Max height 360px, max width 100%, `border-radius: 6px`. Clicking toggles full height. Missing files show a clear "image not found: <path>" placeholder, never a perpetual "loading".
 - Images inside fenced code blocks are not rendered.
 - **Lists and quotes** follow the Markdown structure, so what read mode shows matches what was typed:
@@ -85,7 +87,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 - Live in the session (§7) until saved or closed. They are never lost and never prompt on app close.
 - **First save** (`Ctrl+S` on an untitled tab): info bar "Save as [folder ›] [name.md] [Save] [Other folder…]".
   - Name is prefilled from the first heading, slugified (`# DHCP-probleem lokaal B` → `dhcp-probleem-lokaal-b.md`); fallback `note-YYYYMMDD.md`.
-  - Folder is the last folder used; the first time `Documents\Notes` (created if missing).
+  - Folder is the last folder used, also the root of a drive; the first time `Documents\Notes` (created if missing).
   - `Enter` saves, `Esc` cancels, "Other folder…" opens the native save dialog.
   - A name that is taken or cannot be a file name turns red, turns Save off and says why next to the field (a `\` or `/` points to "Other folder…"); no overwrite prompt.
 
@@ -106,7 +108,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 ### 6.4 Rename, Save As, promotion
 - **First save of an untitled tab**: move `scratch/<tab-id>/` to `<new-stem>.assets/` (rename; fall back to copy + delete across drives) and rewrite links `untitled.assets/` → `<new-stem>.assets/` in the buffer. The rewrite is one undoable transaction.
 - **Save As** of a disk note (`Ctrl+Shift+S`): copy the image folder to `<new-stem>.assets/` (never overwriting a file there) and rewrite links; the tab continues as the new note. Save As keeps the original note and folder intact, also in the same folder.
-- **One tab per note**: a first save or Save As never takes the path of a note open in another tab; the info bar says so and the tab stays as it was. A closed tab may hold it: reopening it shows the open tab, and its unsaved text opens as a read-only copy.
+- **One tab per note**: a first save or Save As never takes the path of a note open in another tab, or one another tab is saving to; the info bar says which of the two and the tab stays as it was. A closed tab may hold it: reopening it shows the open tab, and its unsaved text opens as a read-only copy. A session with two open tabs on one path comes back with the first of them; unsaved text of the other that differs opens as a read-only copy too.
 - **Rename** in v1 is Save As to the same folder; SnipMD never deletes the old note or its images. The user removes them in Explorer.
 - Only links that start with the exact old prefix are rewritten.
 
@@ -121,8 +123,8 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 - **One store**: `%APPDATA%/com.snipmd.desktop/session.json`. No localStorage.
 - Contents: open tabs in strip order (id, file path or null, content for untitled and dirty tabs, cursor, scroll, mode), active tab, last-used folder, closed-tabs list, the command menu's toggles. A session without toggles (an older file) gets the defaults.
 - Written atomically, debounced to at most every 500 ms while typing, and immediately after: a paste, opening/closing a tab, a save, window blur, app close.
-- On startup: restore all tabs. For disk-backed tabs that were clean, read the file from disk (never trust the cached copy). For dirty ones, compare with disk and show the conflict bar if the file changed meanwhile.
-- **Closed tabs**: `Ctrl+W` (or middle-click) closes immediately. A bottom info bar shows "<name> closed, with N screenshots. [Restore] Ctrl+Shift+T" for 8 seconds. `Ctrl+Shift+T` restores the most recent closed tab, including after restart. The list keeps the last 20 closed tabs or 14 days, whichever is shorter.
+- On startup: restore all tabs. For disk-backed tabs that were clean, read the file from disk (never trust the cached copy). For dirty ones, compare with disk and show the conflict bar if the file changed meanwhile. A tab the user makes or opens before the restore is done stays, after the restored tabs, and stays the active one; an untitled one takes a number no restored tab uses.
+- **Closed tabs**: `Ctrl+W` (or middle-click) closes immediately. A bottom info bar shows "<name> closed, with N screenshots. [Restore] Ctrl+Shift+T" for 8 seconds. `Ctrl+Shift+T` restores the most recent closed tab, including after restart. The list keeps the last 20 closed tabs or 14 days, whichever is shorter. When the close could not write the note, a bar says that its changes are not on disk until the tab is restored or a later write succeeds.
 
 ## 8. Security
 
@@ -172,13 +174,14 @@ WebView2 takes about 0.6 s to start before any page loads, and an app cannot sho
 | In the tab strip: arrows, `Home`, `End` / `Enter` / `Delete` | Move between tabs / open / close |
 | `Esc` in an info bar | Dismiss it (a pending choice, such as a conflict, stays) |
 
-A held key acts once, except moving between tabs. On macOS, §13 maps these keys.
+A held key acts once, except moving between tabs, and `Ctrl+Backspace`, `Ctrl+Delete`, `Ctrl+Left` and `Ctrl+Right` while editing text: they repeat in the note and in the app's own fields (find, first save, command menu). On macOS, §13 maps these keys.
 
 ## 11. Opening files
 
 - Double-click a `.md` / `.markdown` file (file association), drag it onto the window, `snipmd <path>` on the command line, or `Ctrl+O`.
 - Single instance: a second launch forwards its paths to the running window and focuses it. Relative paths resolve against the second launch's working directory.
 - Opening a file that is already open activates its tab.
+- A file that cannot be read shows an error in the info bar. When that leaves the window without a tab (a first start), an empty untitled tab opens next to it.
 
 ## 12. Scope
 
