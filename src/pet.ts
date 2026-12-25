@@ -58,6 +58,7 @@ let glanceTimer: ReturnType<typeof setTimeout> | undefined;
 let snip: Crab;
 /** The friend who wakes Snip from a nap; drawn on its first visit, then kept hidden between visits. */
 let friend: Crab | undefined;
+const friendHere = () => friend !== undefined && !friend.svg.classList.contains('gone');
 /** Bumped by every moment, so a visit that a newer moment overtook stops where it is. */
 let visit = 0;
 
@@ -144,7 +145,7 @@ function spot(id: string): number | undefined {
   const center = Math.max(tab.left + w / 2, tab.right - CLOSE_ROOM - w / 2);
   if (tab.width === 0 || center - w / 2 < strip.left || center + w / 2 > strip.right) return undefined;
   const home = slot.getBoundingClientRect();
-  return Math.round((center - (home.left + home.width / 2)) / cellPx()) * cellPx();
+  return Math.floor((center - (home.left + home.width / 2)) / cellPx()) * cellPx(); // to the left: never into the button
 }
 
 const pose = (x: number, face: number) => `translateX(${x}px) scaleX(${face})`;
@@ -205,7 +206,7 @@ function armGlance(): void {
 function glance(): void {
   if (!document.hasFocus()) return;
   armGlance();
-  if (state !== 'idle' || slot.hidden || still()) return; // idle is only shown at home, standing
+  if (state !== 'idle' || slot.hidden || still() || friendHere()) return; // idle is only shown at home, standing
   const me = visit;
   turn(snip, -1);
   setTimeout(() => me === visit && turn(snip, 1), 900);
@@ -216,7 +217,7 @@ export function petMoment(moment: Moment, tab?: string): void {
   if (moment === 'saved') {
     lastSave = Date.now();
     // A friend in view is already on its way to wake Snip: a second save changes nothing.
-    if (state === 'sleep' && snip && (friend?.svg.classList.contains('gone') ?? true)) void wakeUp();
+    if (state === 'sleep' && snip && !friendHere()) void wakeUp();
     return;
   }
   if (snip) void visitTab(moment, tab); // a moment before Snip is mounted is let go

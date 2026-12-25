@@ -296,6 +296,27 @@ describe('Snip', () => {
     expect(state()).toBe('idle');
   });
 
+  it('at an odd half cell Snip stops left of the close button', async () => {
+    vi.spyOn(tabs.a, 'getBoundingClientRect').mockReturnValue(box(0, 59)); // the button's box starts 26 px from the right, at 33
+    const { pet } = await mounted();
+    pet.petMoment('clap', 'a');
+    // 44.5 cells away: Snip's right edge, 11 px right of its middle, ends at 32 and not at 34
+    expect(walks()).toEqual([['translateX(0px) scaleX(1)', 'translateX(-90px) scaleX(1)']]);
+  });
+
+  it('no glance while the friend visits', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // a glance every 20 s from the mount: one is due at 620 s
+    const { pet, slot, svg, state } = await mounted();
+    await vi.advanceTimersByTimeAsync(618_000 - 200); // mounted() spent 200 ms
+    pet.petMoment('saved');
+    const friend = slot.querySelector('svg.friend')!;
+    lastOf(friend).done();
+    await vi.advanceTimersByTimeAsync(500 + 1200 + 1350); // tapped, clapped: idle, facing the friend, who walks off
+    expect(state()).toBe('idle');
+    expect(friend.classList.contains('gone')).toBe(false);
+    expect(lastOf(svg).keys[0].transform).toBe('translateX(0px) scaleX(-1)'); // a glance would have turned it back
+  });
+
   it('blur pauses only what runs and focus plays only what it paused, so a finished walk stays put', async () => {
     const { svg } = await mounted();
     const anim = (playState: string) => {
