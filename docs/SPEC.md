@@ -123,7 +123,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 - **One store**: `%APPDATA%/com.snipmd.desktop/session.json`. No localStorage.
 - Contents: open tabs in strip order (id, file path or null, content for untitled and dirty tabs, cursor, scroll, mode), active tab, last-used folder, closed-tabs list, the command menu's toggles. A session without toggles (an older file) gets the defaults.
 - Written atomically, debounced to at most every 500 ms while typing, and immediately after: a paste, opening/closing a tab, a save, window blur, app close.
-- On startup: restore all tabs. For disk-backed tabs that were clean, read the file from disk (never trust the cached copy). For dirty ones, compare with disk and show the conflict bar if the file changed meanwhile.
+- On startup: restore all tabs. For disk-backed tabs that were clean, read the file from disk (never trust the cached copy). For dirty ones, compare with disk and show the conflict bar if the file changed meanwhile. A tab the user makes or opens before the restore is done stays, after the restored tabs, and stays the active one; an untitled one takes a number no restored tab uses.
 - **Closed tabs**: `Ctrl+W` (or middle-click) closes immediately. A bottom info bar shows "<name> closed, with N screenshots. [Restore] Ctrl+Shift+T" for 8 seconds. `Ctrl+Shift+T` restores the most recent closed tab, including after restart. The list keeps the last 20 closed tabs or 14 days, whichever is shorter.
 
 ## 8. Security

@@ -49,6 +49,8 @@ export function initTabs(p: Panes, t: Titlebar, onEdit: (id: string) => void): v
   panes = p;
   titlebar = t;
   editListener = onEdit;
+  tabs = [];
+  activeId = '';
   initRegistry({ filePathOf: (id) => getTab(id)?.filePath ?? null, onChange: onDocChange });
 }
 
@@ -190,6 +192,10 @@ export function snapshot(): SessionFile {
   return { version: 3, activeTabId: activeId, lastFolder, tabs: copies, closedTabs: closed, settings: settingsSnapshot() };
 }
 
+/**
+ * Puts the session's tabs in place. The keys work before that, so a tab the user made meanwhile stays,
+ * after the restored ones, and stays the active one.
+ */
 export async function restore(s: SessionFile): Promise<void> {
   const reads = await Promise.allSettled(
     s.tabs.map((t) => (diskIsSource(t) ? readNote(t.filePath!) : null))
@@ -212,9 +218,13 @@ export async function restore(s: SessionFile): Promise<void> {
   // copy gets a new id, so its text is kept and dropping it never touches the open tab.
   const ids = new Set(kept.map((t) => t.id));
   const closed = s.closedTabs.map((c) => ({ ...c.tab, id: ids.has(c.tab.id) ? crypto.randomUUID() : c.tab.id, closedAt: c.closedAt }));
-  tabs = [...kept, ...closed];
+  const early = tabs;
+  tabs = [...kept, ...early, ...closed];
+  // An early Untitled-N was numbered before the session's own were known.
+  for (const t of early) if (!t.filePath && tabs.some((o) => o !== t && o.title === t.title)) t.title = untitledTitle();
   lastFolder = s.lastFolder;
   pruneClosed(Date.now());
+  if (openTab(activeId)) return changed();
   if (kept.length === 0) return newUntitled();
   await activate(s.activeTabId);
 }

@@ -41,6 +41,8 @@ const session = (tabs: TabState[], active = tabs[0]?.id ?? ''): SessionFile => (
 const render = vi.fn();
 const onEdit = vi.fn();
 const pane = (id: string) => document.getElementById(id)!;
+/** What app.ts does at a start: the list is empty again. A restore keeps what is in it. */
+const start = () => initTabs({ editor: pane('e'), read: pane('r') }, { render } as never, onEdit);
 
 beforeEach(() => {
   vi.mocked(readNote).mockReset();
@@ -50,7 +52,7 @@ beforeEach(() => {
   render.mockReset();
   onEdit.mockReset();
   document.body.innerHTML = '<div id="e"></div><div id="r"></div>';
-  initTabs({ editor: pane('e'), read: pane('r') }, { render } as never, onEdit);
+  start();
   vi.stubGlobal('requestAnimationFrame', () => 0);
 });
 
@@ -119,6 +121,27 @@ describe('restore', () => {
     await restore(session([tab({ id: 'b', title: 'b.md', filePath: 'C:/n/b.md' })]));
     expect(getTabs()).toHaveLength(1);
     expect(getTabs()[0].filePath).toBeNull();
+  });
+
+  it('a tab made while the session is read survives the restore, stays active and has its own number', async () => {
+    let read!: () => void;
+    vi.mocked(readNote).mockReturnValueOnce(new Promise((r) => (read = () => r(note('disk')))));
+    await newUntitled(); // Ctrl+T while session.json itself is still being read
+    const first = getActiveTab()!;
+    const restoring = restore({
+      ...session([tab({ id: 'er-n', title: 'n.md', filePath: 'C:/n/n.md' }), tab({ id: 'er-u', title: 'Untitled-1', content: 'old' })]),
+      closedTabs: [{ tab: tab({ id: 'er-c', title: 'Untitled-3', content: 'closed' }), closedAt: Date.now() }]
+    });
+    await newUntitled(); // and again while its notes are
+    const second = getActiveTab()!;
+    getView()!.dispatch({ changes: { from: 0, insert: 'typed' } });
+    read();
+    await restoring;
+    expect(getTabs().map((t) => t.id)).toEqual(['er-n', 'er-u', first.id, second.id]);
+    expect(getActiveTab()?.id).toBe(second.id);
+    expect(textOf(getActiveTab()!)).toBe('typed');
+    expect(getTabs().map((t) => t.title)).toEqual(['n.md', 'Untitled-1', 'Untitled-4', 'Untitled-2']); // 3 is the closed one's
+    expect(render.mock.calls.at(-1)?.[0]).toHaveLength(4); // the strip shows them all
   });
 });
 
@@ -672,6 +695,7 @@ describe('opening notes', () => {
     await restore({ ...session([tab({ id: 'u-o', content: 'a' })]), closedTabs: [closed] });
     await newUntitled();
     expect(getActiveTab()?.title).toBe('Untitled-2');
+    start();
     await restore(session([tab({ id: 'u-o2', title: 'Untitled-54', content: 'a' })]));
     await newUntitled();
     expect(getActiveTab()?.title).toBe('Untitled-1');
@@ -748,6 +772,7 @@ describe('cursor, modes and cycling', () => {
     expect(getActiveTab()?.id).toBe('cy-c');
     await cycle(-1);
     expect(getActiveTab()?.id).toBe('cy-b');
+    start();
     await restore(session([tab({ id: 'cy-one', content: 'a' })]));
     await cycle(1);
     expect(getActiveTab()?.id).toBe('cy-one');
