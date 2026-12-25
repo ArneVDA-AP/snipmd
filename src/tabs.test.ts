@@ -143,6 +143,39 @@ describe('restore', () => {
     expect(getTabs().map((t) => t.title)).toEqual(['n.md', 'Untitled-1', 'Untitled-4', 'Untitled-2']); // 3 is the closed one's
     expect(render.mock.calls.at(-1)?.[0]).toHaveLength(4); // the strip shows them all
   });
+
+  it('two open tabs on one path in the session become one, and differing unsaved text opens as a read copy', async () => {
+    vi.mocked(readNote).mockResolvedValue(note('disk'));
+    await restore({
+      ...session([
+        tab({ id: 'tw1', mode: 'edit', title: 't.md', filePath: 'C:/n/t.md' }),
+        tab({ id: 'tw-o', mode: 'edit', title: 'o.md', filePath: 'C:/n/o.md' }),
+        tab({ id: 'tw2', mode: 'edit', title: 'T.md', filePath: 'C:/N/T.md', dirty: true, content: 'mine' }),
+        tab({ id: 'tw3', mode: 'edit', title: 't.md', filePath: 'c:/n/t.md', dirty: true, content: 'disk' })
+      ]),
+      activeTabId: 'tw2'
+    });
+    expect(getTabs().map((t) => [t.title, t.filePath, t.mode, textOf(t)])).toEqual([
+      ['t.md', 'C:/n/t.md', 'edit', 'disk'],
+      ['T.md (closed)', null, 'read', 'mine'],
+      ['o.md', 'C:/n/o.md', 'edit', 'disk']
+    ]);
+    expect(getActiveTab()?.id).toBe('tw1');
+    expect(getView()!.state.doc.toString()).toBe('disk');
+  });
+
+  it('a note opened while the session is read joins its restored tab, and what was typed stays in a read copy', async () => {
+    let read!: () => void;
+    vi.mocked(readNote).mockReturnValueOnce(new Promise((r) => (read = () => r(note('disk'))))).mockResolvedValue(note('disk'));
+    const restoring = restore(session([tab({ id: 'ej', mode: 'edit', title: 'j.md', filePath: 'C:/n/j.md' })]));
+    await openPath('C:/n/J.md'); // a double-click in Explorer
+    getView()!.dispatch({ changes: { from: 0, insert: 'typed ' } });
+    read();
+    await restoring;
+    expect(getTabs().map((t) => [t.title, t.filePath, textOf(t)])).toEqual([['j.md', 'C:/n/j.md', 'disk'], ['J.md (closed)', null, 'typed disk']]);
+    expect(getActiveTab()?.id).toBe('ej');
+    expect(getView()!.state.doc.toString()).toBe('disk');
+  });
 });
 
 describe('closeTab', () => {
@@ -238,8 +271,10 @@ describe('closed-tabs list', () => {
 
   it('activates a note that is open again instead of a second tab, and opens unsaved edits as a read copy', async () => {
     vi.mocked(readNote).mockResolvedValue(note('disk'));
-    await restore(session([tab({ id: 'd', title: 'd.md', filePath: 'C:/n/d.md', dirty: true, content: 'mine' }), tab({ id: 'x2', title: 'd.md', filePath: 'C:/n/D.md' })]));
-    await closeTab('d');
+    await restore({
+      ...session([tab({ id: 'x2', title: 'd.md', filePath: 'C:/n/D.md' })]),
+      closedTabs: [{ tab: tab({ id: 'd', title: 'd.md', filePath: 'C:/n/d.md', dirty: true, content: 'mine' }), closedAt: Date.now() }]
+    });
     expect(await reopenClosed()).toBeUndefined();
     expect(petMoment).toHaveBeenCalledWith('relief', 'x2') // on the tab that is open again;
     expect(getTabs().filter((t) => t.filePath).map((t) => t.id)).toEqual(['x2']);
