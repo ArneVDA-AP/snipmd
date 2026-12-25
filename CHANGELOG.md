@@ -2,7 +2,7 @@
 
 All notable changes to SnipMD. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.0] - 2026-11-01
+## [1.1.0] - 2026-12-26
 
 Everything new since 1.0.0. The pre-releases below were steps on the way for the Windows and Mac tests.
 
