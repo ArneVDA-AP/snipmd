@@ -87,7 +87,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 - Live in the session (§7) until saved or closed. They are never lost and never prompt on app close.
 - **First save** (`Ctrl+S` on an untitled tab): info bar "Save as [folder ›] [name.md] [Save] [Other folder…]".
   - Name is prefilled from the first heading, slugified (`# DHCP-probleem lokaal B` → `dhcp-probleem-lokaal-b.md`); fallback `note-YYYYMMDD.md`.
-  - Folder is the last folder used; the first time `Documents\Notes` (created if missing).
+  - Folder is the last folder used, also the root of a drive; the first time `Documents\Notes` (created if missing).
   - `Enter` saves, `Esc` cancels, "Other folder…" opens the native save dialog.
   - A name that is taken or cannot be a file name turns red, turns Save off and says why next to the field (a `\` or `/` points to "Other folder…"); no overwrite prompt.
 
