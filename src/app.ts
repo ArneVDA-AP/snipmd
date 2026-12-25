@@ -226,6 +226,7 @@ export async function startApp(root: HTMLElement): Promise<void> {
   initSettings(session?.settings ?? parseSettings(undefined), () => {
     scheduleSessionSave({ immediate: true });
     void refreshRead();
+    getView()?.dispatch({}); // an empty update: the open note reads its spell check attribute again
     showPet(getSetting('pet'));
   });
   mountPet(titlebar.petSlot, getSetting('pet'), (id) => titlebar.tabEl(id));

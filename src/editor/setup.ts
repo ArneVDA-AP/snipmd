@@ -11,6 +11,7 @@ import { notifyChange, tabIdFacet } from './registry';
 import { findExtension } from './search';
 import { markdownLines } from './mdStyle';
 import { emptyHint } from './emptyHint';
+import { getSetting } from '../settings';
 import { listExtension } from './lists';
 import { codeParser } from './codeLanguages';
 
@@ -58,7 +59,8 @@ export function createEditorState(tabId: string, doc: string): EditorState {
       drawSelection(),
       dropCursor(),
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ spellcheck: 'true', 'aria-label': 'Note' }),
+      // Read at every update of the view, so a tab shown later follows the setting too.
+      EditorView.contentAttributes.of(() => ({ spellcheck: String(getSetting('spellCheck')), 'aria-label': 'Note' })),
       markdownSupport,
       syntaxHighlighting(highlight),
       syntaxHighlighting(classHighlighter),

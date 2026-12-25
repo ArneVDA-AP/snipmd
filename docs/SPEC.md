@@ -43,6 +43,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
   - **Clickable tasks in read mode**: on by default.
   - **Copy button on code blocks**: on by default.
   - **Match count in find**: on by default.
+  - **Spell check**: off by default (§5).
   - **Show Snip**: on by default.
 - **Snip** is an 11×11 pixel crab that lives right of the `+` button, about 22 px tall (22 px at 100%, 150% and 200%), sized to a whole number of screen pixels per cell so it stays sharp at every display scale. It reacts only to the app's own moments, never to typing: it claps when an image lands in a note (paste or drop), sighs with relief when a closed tab comes back, and looks worried for 4 seconds when a note changed outside SnipMD and a choice waits (the info bar keeps the choice; Snip does not repeat it).
   - **Walking.** Each of those moments belongs to a tab, and Snip plays it on that tab: it walks sideways along the tab bar, one cell per step, slow to start and to stop, looking where it goes. It stops left of the tab's close button, which stays free, plays the moment, walks back and looks back over the bar before it turns round. A walk takes at most 1.4 s, however far the tab. If that spot is scrolled out of the strip, Snip plays the moment where it stands. A newer moment takes it to its own tab from wherever it is.
@@ -55,6 +56,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 ## 5. Editor
 
 - CodeMirror 6, raw Markdown with light styling: headings larger, Markdown syntax characters dimmed, bold/italic rendered. No live preview (hiding syntax) in v1.
+- Spell check in the note is off by default: the webview on Windows checks in English only and underlines almost every word of a note in another language. The toggle turns it on or off in every open note at once. Code lines and the app's own fields are never checked.
 - **Inline images:** every image link `![alt](path)` that points to a local image gets a block widget directly below its line. Max height 360px, max width 100%, `border-radius: 6px`. Clicking toggles full height. Missing files show a clear "image not found: <path>" placeholder, never a perpetual "loading".
 - Images inside fenced code blocks are not rendered.
 - **Lists and quotes** follow the Markdown structure, so what read mode shows matches what was typed:
