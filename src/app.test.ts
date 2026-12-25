@@ -22,7 +22,7 @@ const m = vi.hoisted(() => {
     closeTabWithRestore: fn(),
     restoreClosedTab: fn(),
     flushDirty: fn(),
-    openPaths: fn(),
+    openPaths: vi.fn(async (_paths: string[]): Promise<void> => {}),
     newUntitledAtStart: 0,
     menu: null as null | ((name: string) => void),
     pasteText: null as null | ((text: string) => void),
@@ -112,6 +112,7 @@ let startupOpened: unknown[][] = [];
 beforeAll(async () => {
   const root = document.createElement('div');
   document.body.append(root);
+  m.openPaths.mockImplementationOnce(async () => void m.tabs.push({ id: 'opened' })); // Finder's note opens
   await startApp(root);
   startupOpened = m.openPaths.mock.calls.slice();
   m.newUntitledAtStart = m.newUntitled.mock.calls.length;

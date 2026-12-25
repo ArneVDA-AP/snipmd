@@ -258,5 +258,6 @@ export async function startApp(root: HTMLElement): Promise<void> {
     onFilesDropped((d) => void handleDrop(d))
   ]);
   await openPaths(startFiles);
+  if (getTabs().length === 0) await newUntitled(); // none of them opened: the errors are on screen, the window needs a tab
   markReady();
 }

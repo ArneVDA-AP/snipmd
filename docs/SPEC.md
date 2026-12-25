@@ -181,6 +181,7 @@ A held key acts once, except moving between tabs. On macOS, §13 maps these keys
 - Double-click a `.md` / `.markdown` file (file association), drag it onto the window, `snipmd <path>` on the command line, or `Ctrl+O`.
 - Single instance: a second launch forwards its paths to the running window and focuses it. Relative paths resolve against the second launch's working directory.
 - Opening a file that is already open activates its tab.
+- A file that cannot be read shows an error in the info bar. When that leaves the window without a tab (a first start), an empty untitled tab opens next to it.
 
 ## 12. Scope
 
