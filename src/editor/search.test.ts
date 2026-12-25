@@ -71,6 +71,29 @@ describe('find and replace panel', () => {
   });
 });
 
+/** Shows another tab in the view and comes back, as tabs.ts does. */
+function switchTabs(v: EditorView): void {
+  const state = v.state;
+  v.setState(EditorState.create({ doc: 'other tab', extensions: [findExtension()] }));
+  expect(v.dom.querySelector('.cm-search')).toBeNull();
+  v.setState(state);
+}
+
+describe('a tab shown again with its find panel open', () => {
+  it('has plain fields and buttons that keep the focus in the field', () => {
+    const v = make('text');
+    openFind(v, false);
+    switchTabs(v);
+    for (const name of ['search', 'replace']) {
+      expect(field(v, name).getAttribute('autocomplete')).toBe('off');
+      expect(field(v, name).spellcheck).toBe(false);
+    }
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    v.dom.querySelector('.cm-search button[name=next]')!.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
+});
+
 describe('match count', () => {
   const count = (v: EditorView) => v.dom.querySelector('.cm-search-count');
   const query = (v: EditorView, search: string, regexp = false) => {
@@ -85,16 +108,17 @@ describe('match count', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  it('appears after idle, not synchronously, after the find field', () => {
+  it('appears once typing pauses, not synchronously, after the find field', () => {
     const v = make('a b a');
     openFind(v, false);
     query(v, 'a');
     expect(count(v)!.textContent).toBe('');
     expect(count(v)!.previousElementSibling).toBe(field(v, 'search'));
     expect(count(v)!.getAttribute('aria-live')).toBe('polite');
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(300);
     expect(count(v)!.textContent).toBe('2 matches');
   });
 
@@ -102,7 +126,7 @@ describe('match count', () => {
     const v = make('x x x', 2, 3);
     openFind(v, false);
     query(v, 'x');
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(300);
     expect(count(v)!.textContent).toBe('2 of 3');
   });
 
@@ -110,10 +134,10 @@ describe('match count', () => {
     const v = make('abc');
     openFind(v, false);
     query(v, 'zzz');
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(300);
     expect(count(v)!.textContent).toBe('No matches');
     query(v, '(', true);
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(300);
     expect(count(v)!.textContent).toBe('');
   });
 
@@ -121,21 +145,71 @@ describe('match count', () => {
     const v = make('a'.repeat(1500));
     openFind(v, false);
     query(v, 'a');
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(300);
     expect(count(v)!.textContent).toBe('1000+ matches');
     v.dispatch({ selection: { anchor: 0, head: 1 } });
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(300);
     expect(count(v)!.textContent).toBe('1 of 1000+');
   });
 
-  it('runs one count for several changes', () => {
+  /** How often the note is scanned for matches from here on. */
+  const scans = () => {
+    const spy = vi.spyOn(SearchQuery.prototype, 'getCursor');
+    return () => spy.mock.calls.length;
+  };
+
+  it('counts once after typing in the note pauses, not after every key', () => {
     const v = make('a a');
-    const spy = vi.spyOn(globalThis, 'setTimeout');
     openFind(v, false);
     query(v, 'a');
-    v.dispatch({ selection: { anchor: 0, head: 1 } });
-    v.dispatch({ changes: { from: 0, insert: 'a' } });
-    expect(spy).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(300);
+    const scanned = scans();
+    for (let i = 0; i < 10; i++) {
+      v.dispatch({ changes: { from: 0, insert: 'a' }, selection: { anchor: 1 } });
+      vi.advanceTimersByTime(250);
+    }
+    expect(scanned()).toBe(0);
+    vi.advanceTimersByTime(300);
+    expect(scanned()).toBe(1);
+    expect(count(v)!.textContent).toBe('12 matches');
+  });
+
+  it('counts once after typing in the find field pauses', () => {
+    const v = make('abc abc');
+    openFind(v, false);
+    const scanned = scans();
+    for (const term of ['a', 'ab', 'abc']) {
+      query(v, term);
+      vi.advanceTimersByTime(250);
+    }
+    expect(scanned()).toBe(0);
+    vi.advanceTimersByTime(300);
+    expect(scanned()).toBe(1);
+    expect(count(v)!.textContent).toBe('2 matches');
+  });
+
+  it('going to the next match does not wait for the pause', () => {
+    const v = make('x x x');
+    openFind(v, false);
+    query(v, 'x');
+    vi.advanceTimersByTime(300);
+    v.dispatch({ selection: { anchor: 2, head: 3 } });
+    vi.advanceTimersByTime(200); // the idle fallback in dom.ts
+    expect(count(v)!.textContent).toBe('2 of 3');
+  });
+
+  it('is there again, once, after a switch to another tab and back', () => {
+    const v = make('x x x', 2, 3);
+    openFind(v, false);
+    query(v, 'x');
+    vi.advanceTimersByTime(300);
+    switchTabs(v);
+    vi.advanceTimersByTime(300);
+    expect(v.dom.querySelectorAll('.cm-search-count')).toHaveLength(1);
+    expect(count(v)!.textContent).toBe('2 of 3');
+    v.dispatch({ selection: { anchor: 4, head: 5 } });
+    vi.advanceTimersByTime(300);
+    expect(count(v)!.textContent).toBe('3 of 3');
   });
 
   it('adds no span when the setting is off', () => {
@@ -143,7 +217,7 @@ describe('match count', () => {
     const v = make('a');
     openFind(v, false);
     query(v, 'a');
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(300);
     expect(count(v)).toBeNull();
   });
 });

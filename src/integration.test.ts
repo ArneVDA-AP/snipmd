@@ -116,6 +116,26 @@ describe('paste, close and save together', () => {
   });
 });
 
+describe('find in a tab', () => {
+  it('keeps its match count when the user goes to another tab and back', async () => {
+    vi.stubGlobal('requestIdleCallback', (fn: () => void) => setTimeout(fn, 0));
+    vi.stubGlobal('cancelIdleCallback', clearTimeout);
+    (await import('./settings')).initSettings(parseSettings(undefined), () => {});
+    const { openFind } = await import('./editor/search');
+    await restore(session([tab({ id: 'f1', content: 'snip and snip' }), tab({ id: 'f2', content: 'other' })]));
+    const view = reg.getView()!;
+    view.dispatch({ selection: { anchor: 0, head: 4 } });
+    openFind(view, false);
+    await tabsMod.activate('f2');
+    expect(document.querySelector('.cm-search')).toBeNull();
+    await tabsMod.activate('f1');
+    await flush();
+    await flush();
+    expect(document.querySelector('.cm-search-count')?.textContent).toBe('2 matches');
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('startup, restore and reopen', () => {
   it('no session write before the startup tabs are in place: a blur during restore keeps the old session', async () => {
     vi.mocked(readNote).mockReturnValue(new Promise(() => {}));
@@ -296,5 +316,43 @@ describe('a deleted note and a new note at its path', () => {
     await reopenClosed('old');
     expect(tabsMod.getTabs().filter((t) => t.filePath === PATH).map((t) => t.id)).toEqual(['new']);
     expect(tabsMod.getTabs().map((t) => t.title)).toContain('Untitled-1.md (closed)');
+  });
+});
+
+describe('a closed tab whose write is refused (#107)', () => {
+  const changed = { mtimeMs: 9, size: 9 };
+  const writesTo = (path: string) => vi.mocked(writeNote).mock.calls.filter((c) => c[0] === path).length;
+
+  beforeEach(async () => {
+    const s = session([tab({ id: 'open', title: 'open.md', filePath: 'C:/n/open.md', content: 'open', dirty: true, disk: { mtimeMs: 1, size: 4 } })]);
+    // As after a restart: the closed tab has unwritten edits, and nothing says yet that its file changed.
+    s.closedTabs = [{ tab: tab({ id: 'c', title: 'c.md', filePath: 'C:/n/c.md', content: 'mine', dirty: true, disk: { mtimeMs: 1, size: 3 } }), closedAt: Date.now() }];
+    await restore(s);
+  });
+
+  it.each([['changed', changed], ['gone', null]])('is not written again when its file is %s, and keeps its text', async (_what, now) => {
+    vi.mocked(writeNote).mockImplementation(async (p, text) => (p === 'C:/n/c.md' ? { changed: now } : { written: { mtimeMs: 2, size: text.length } }));
+    for (let i = 0; i < 3; i++) await flushDirty();
+    expect(writesTo('C:/n/c.md')).toBe(1);
+    expect(writesTo('C:/n/open.md')).toBe(1); // the other tab is written as usual
+    expect(textOf(getTab('c')!)).toBe('mine');
+    expect(getTab('c')!.dirty).toBe(true);
+  });
+
+  it('is compared with its file again once it is restored, and the choice there writes it', async () => {
+    vi.mocked(writeNote).mockImplementation(async (_p, text, _f, expected) =>
+      expected !== 'absent' && expected?.mtimeMs === changed.mtimeMs ? { written: { mtimeMs: 10, size: text.length } } : { changed });
+    vi.mocked(statNote).mockResolvedValue(changed);
+    await flushDirty();
+    await reopenClosed('c');
+    const external = await import('./external');
+    external.startExternalWatch(saving.saveTab);
+    window.dispatchEvent(new Event('blur')); // no timer: the test runs the checks
+    await external.checkTabs();
+    const bar = vi.mocked(showInfo).mock.calls.map((c) => c[0]).find((b) => b.key === 'external:c')!;
+    expect(bar.text).toBe('c.md was changed outside SnipMD and you have changes too.');
+    bar.actions!.find((a) => a.label === 'Keep mine')!.run();
+    await flush();
+    expect(getTab('c')!.dirty).toBe(false);
   });
 });

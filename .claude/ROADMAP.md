@@ -21,7 +21,7 @@ SPEC §13 is built and on `main` (PRs #19, #32, #34, #35); `release-macos.yml` b
 ## 1.1
 `v1.1.0-1` to `v1.1.0-4` are pre-releases; `CHANGELOG.md` says what they add. `v1.1.0-4` (Snip walks to the tab, the wake-up friend) is published with the Windows files and a macOS preview.
 
-The release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags. **The candidate changed after the build of 2026-11-09**: on 2026-12-25 the branch got fixes from the backlog and the spell check toggle. That build and the checks done on it no longer cover the release, so the owner test runs on a new build of the new head.
+The release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags. **The candidate changed after the build of 2026-11-09**: on 2026-12-25 the branch got fixes from the backlog, the spell check toggle and seven reviewed pull requests. That build and the checks done on it no longer cover the release, so the owner test runs on a new build of the new head.
 
 Built on 2026-12-25, each with tests; `CHANGELOG.md` says what a user notices:
 - #109: spell check is a toggle, off by default. The dictionary language is still open.
@@ -30,7 +30,15 @@ Built on 2026-12-25, each with tests; `CHANGELOG.md` says what a user notices:
 - #98: item 2 (one tab per note after a restore), and the bar text for a path another tab is saving to.
 - #106: items 1, 5 and 7, and the nap and glance cases of item 4.
 
-Pull requests #110 and #120 to #125 are reviewed and go into this branch before the tag.
+Merged on 2026-12-25, each reviewed and tested first:
+- #110: spell check off, now the default of the toggle.
+- #120: an image lands where the paste or drop was; closes #28. Left: two or three images pasted within one save can change order when typing goes on at the end of the same line.
+- #121: a closed tab's refused write is not sent again; closes #107 and that point of #39.
+- #122 and #125: the find count waits for a pause in typing (#98 item 3) and survives a tab switch.
+- #123: a note's own form controls are disabled in read mode (#98 item 5). Left: a button inside a link no longer opens the link with the mouse; the keyboard still does.
+- #124: `..` stops at the root of a network share (#98 item 6). Left: the `C:foo` and `\\?\` spellings.
+
+**Startup size**: the JS loaded at startup is about 50 bytes under the 440,000-byte limit of the build. The next change to startup code has to make room first.
 
 Open before the 1.1.0 tag:
 1. **A new Windows build of the head of `claude/release-1.1.0`**, and a green *Windows run* on the same head.
@@ -60,7 +68,7 @@ Tester feedback (2026-10-31) asked for a dozen features, filed as #82–#91 plus
 Backlog besides that: #80, renaming a note by double-clicking its tab (#59), telling users about a newer version (#51).
 
 ## After v1
-- Issues: [#25](../../issues/25) data-safety edge cases, [#26](../../issues/26) performance, [#27](../../issues/27) code structure, [#28](../../issues/28) paste position, [#29](../../issues/29) tooling.
+- Issues: [#25](../../issues/25) data-safety edge cases, [#26](../../issues/26) performance, [#27](../../issues/27) code structure, [#29](../../issues/29) tooling.
 - Way of working: [#22](../../issues/22).
 - Ideas outside the v1 scope: GitHub issues labelled `enhancement` (#53–#56 came from the former PROPOSALS.md).
 

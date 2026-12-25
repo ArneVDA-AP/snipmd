@@ -82,6 +82,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
   - Tab dirty → info bar: "<name> was changed outside SnipMD and you have changes too." Actions: Open disk version · Reload · Keep mine. "Open disk version" opens the file's current text in a new read-mode tab, next to yours; a real diff view comes later (#95). Autosave pauses for that tab until the user chooses Reload or Keep mine.
   - File gone (deleted or moved) → info bar: "<name> is no longer on disk." The tab keeps its text and turns dirty; autosave pauses. Action: Save again (writes it back to the same path while no file is there; a file there again by then is never replaced, the tab gets the changed bar above instead; a missing folder stays a write failure).
 - **Write failure** (folder deleted, drive removed, read-only): info bar with the error. The tab stays dirty, its content stays in the session, and other tabs and session saving keep working.
+- **A closed tab** whose last write was refused because its file changed or is gone is not written again until it is restored; its text stays in the closed-tabs list (§7).
 
 ### 6.2 Untitled tabs
 - Live in the session (§7) until saved or closed. They are never lost and never prompt on app close.
@@ -100,8 +101,9 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 - **Paste rules**:
   - Clipboard has text (any `text/plain`) → paste text. Copying from Excel, Word or a browser pastes text, even though those apps also put an image on the clipboard.
   - Clipboard has only an image → save it and insert the link on its own line below the cursor; cursor moves to the line after. In the middle of a note that is a new empty line, so typing never joins the next paragraph.
+  - The image belongs where the cursor was at the paste, also when typing goes on while it saves: on an empty line it goes above the text typed there meanwhile. A cursor that went on to another line stays there.
   - `Ctrl+Shift+V` → always plain text.
-- **Drag and drop**: an image file dropped on the editor is copied into the note's image folder and inserted at the drop position. A dropped `.md` file opens in a tab.
+- **Drag and drop**: an image file dropped on the editor is copied into the note's image folder and inserted at the drop position, which moves along with edits made while it is copied. A dropped `.md` file opens in a tab.
 - **Transfer**: image bytes go to Rust as a raw binary IPC body, never as a JSON number array.
 - **Race safety**: a paste is bound to the tab it started in. If the user switches tabs before saving finishes, the link is inserted into the original tab's document, not the visible one.
 
@@ -131,7 +133,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 Opening a Markdown file from someone else must never run code or touch files.
 
 - Read mode HTML is sanitized (DOMPurify or equivalent): no scripts, no event handlers, no iframes, no `javascript:` URLs. Images only from the note's own folders or `http(s)`.
-- Read-mode controls (Copy buttons, live task checkboxes, highlighted code) are the app's, added to the sanitized DOM; a note's own HTML can neither create them nor point one at its text.
+- Read-mode controls (Copy buttons, live task checkboxes, highlighted code) are the app's, added to the sanitized DOM; a note's own HTML can neither create them nor point one at its text. A note's own form controls are shown disabled.
 - Strict CSP in `tauri.conf.json` (no `unsafe-inline` scripts, `connect-src` none beyond IPC).
 - Rust commands only read or write paths inside an **allowed set**: files the user opened (dialog, CLI, drag-drop, single-instance forward, session restore), their `<stem>.assets/` folders, and `%APPDATA%/com.snipmd.desktop/`. Relative image paths are resolved and checked to stay inside the note's folder (no `..`, no absolute paths).
 - Asset protocol scope is extended at runtime per image file the app resolved or saved, never a folder or `**/*`.

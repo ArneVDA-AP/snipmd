@@ -11,7 +11,7 @@ Everything new since 1.0.0. The pre-releases below were steps on the way for the
 - Syntax highlighting of fenced code in writing and reading for JavaScript, TypeScript, JSON, CSS, HTML, Python, Rust, SQL, shell and YAML; each language loads the first time a block names it.
 - Moving tabs: drag a tab, or `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown`; the order is kept in the session.
 - Snip, a small pixel crab right of the `+` button. It walks to the tab where something happens and reacts there: it claps when a screenshot lands, is relieved when a closed tab comes back and looks worried when a note changed outside SnipMD. It naps when nothing is saved for a while, and the next save brings a friend who wakes it; a note reloaded after a change made elsewhere no longer counts as a save. With reduced motion it stays where it is. Switch it off with Show Snip in the command menu.
-- Spell check is a toggle in the command menu, off by default; it used to be always on.
+- Spell check is a toggle in the command menu, off by default; it used to be always on. On Windows it knows English only, and it underlined almost every word of a note in another language.
 
 ### Changed
 - Lists and quotes follow the Markdown structure: Enter on an empty item or quote line ends the block, Tab nests an item to the width of its marker, ordered lists stay numbered after any edit, and Backspace leaves an empty item in two presses.
@@ -19,6 +19,7 @@ Everything new since 1.0.0. The pre-releases below were steps on the way for the
 - `Untitled-N` takes the lowest number no open or closed tab uses.
 - A note reloaded from disk shows its new text in read mode too.
 - With spell check on, fenced code has no spelling squiggles. Code in a block without highlighting has the text colour while writing, as in read mode.
+- In find, the matches are counted when typing pauses, so typing in a large note with the panel open stays fast.
 - The macOS `.dmg` without a Developer ID signature is named `*.preview.dmg`.
 
 ### Fixed
@@ -35,6 +36,11 @@ Everything new since 1.0.0. The pre-releases below were steps on the way for the
 - Read mode left out an image that was still being looked up when you switched to it.
 - A first save and Save As also update image links written as `![a](<...>)` and reference definitions (`[x]: ...`), in the same undo step.
 - On Windows an image folder is never copied or moved into itself when the two paths differ only in letter case.
+- A pasted or dropped image lands where the paste or drop was, also when you type on while it is being saved. Images dropped while no note is open give an error in place of nothing.
+- A closed note that could not be saved, because its file was changed or removed elsewhere, is not tried again at every switch of windows; it waits until you restore it.
+- The find panel keeps its match count after a switch to another tab and back, and its fields stay free of autofill and spell check.
+- A checkbox, button or other form control that a note brings as HTML is shown disabled in read mode. A checkbox looked live and changed nothing in the note.
+- A note on a network share opens when its path has `..` right after the share name.
 - Since the pre-releases, Snip goes back to its nap after a reaction, so the next save still brings its friend. It stops clear of a tab's close button at every tab width, no longer glances away while its friend visits, follows the reduced motion setting at once, and no longer checks every second while it is away.
 
 ## [1.1.0-4] - 2026-10-27

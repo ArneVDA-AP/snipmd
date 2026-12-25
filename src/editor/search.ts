@@ -27,16 +27,40 @@ function keepFocus(panel: HTMLElement): void {
   });
 }
 
-const panelSetup = EditorView.updateListener.of((u) => {
-  if (!searchPanelOpen(u.state) || searchPanelOpen(u.startState)) return;
-  const panel = u.view.dom.querySelector<HTMLElement>('.cm-search');
+function setUpPanel(view: EditorView): void {
+  const panel = view.dom.querySelector<HTMLElement>('.cm-search');
   if (!panel) return;
   panel.querySelectorAll<HTMLInputElement>('input').forEach(plainField);
   keepFocus(panel);
   if (getSetting('findCount')) addCountSpan(panel);
+}
+
+const panelSetup = EditorView.updateListener.of((u) => {
+  if (searchPanelOpen(u.state) && !searchPanelOpen(u.startState)) setUpPanel(u.view);
 });
 
+/**
+ * A tab shown again with its panel open: the view builds the panel anew, without an update that opens it.
+ * Comes after `search()` in the extensions, so the panel is there when this is made.
+ */
+const panelRestore = ViewPlugin.fromClass(
+  class {
+    cancel: (() => void) | undefined;
+    constructor(view: EditorView) {
+      if (!searchPanelOpen(view.state)) return;
+      setUpPanel(view);
+      const span = view.dom.querySelector('.cm-search .cm-search-count');
+      if (span) this.cancel = idle(() => (span.textContent = countText(view.state)));
+    }
+    destroy(): void {
+      this.cancel?.();
+    }
+  }
+);
+
 const COUNT_CAP = 1000;
+/** Typing, in the note or in the find field, counts as paused after this long. */
+const PAUSE_MS = 300;
 
 /** The text for the count span: 'N of M' when the main selection is a match, 'M matches', 'No matches',
  *  or empty for an empty or invalid query. Stops after COUNT_CAP matches. */
@@ -60,7 +84,10 @@ function countText(state: EditorState): string {
   return `${m} matches`;
 }
 
-/** Counts matches while the panel is open, never inside the update itself (SPEC §5). */
+/**
+ * Counts matches while the panel is open, never inside the update itself: after typing once it pauses
+ * (SPEC §5), since a count scans the whole note, and otherwise (opened, next match) when idle.
+ */
 const matchCount = ViewPlugin.fromClass(
   class {
     cancel: (() => void) | null = null;
@@ -68,15 +95,19 @@ const matchCount = ViewPlugin.fromClass(
     update(u: ViewUpdate): void {
       if (!searchPanelOpen(u.state)) return;
       const opened = !searchPanelOpen(u.startState);
-      if (opened || u.docChanged || u.selectionSet || !getSearchQuery(u.state).eq(getSearchQuery(u.startState))) this.schedule();
+      const typed = u.docChanged || !getSearchQuery(u.state).eq(getSearchQuery(u.startState));
+      if (typed && !opened) {
+        this.cancel?.();
+        const timer = setTimeout(() => this.count(), PAUSE_MS);
+        this.cancel = () => clearTimeout(timer);
+      } else if ((opened || u.selectionSet) && !this.cancel) {
+        this.cancel = idle(() => this.count());
+      }
     }
-    schedule(): void {
-      if (this.cancel) return;
-      this.cancel = idle(() => {
-        this.cancel = null;
-        const span = this.view.dom.querySelector('.cm-search .cm-search-count');
-        if (span) span.textContent = countText(this.view.state);
-      });
+    count(): void {
+      this.cancel = null;
+      const span = this.view.dom.querySelector('.cm-search .cm-search-count');
+      if (span) span.textContent = countText(this.view.state);
     }
     destroy(): void {
       this.cancel?.();
@@ -109,6 +140,7 @@ export function findExtension(): Extension {
   return [
     search({ top: true }),
     panelSetup,
+    panelRestore,
     matchCount,
     EditorState.phrases.of(PHRASES),
     // Replace is Cmd+Option+F on macOS, where Cmd+H hides the app (SPEC §13).

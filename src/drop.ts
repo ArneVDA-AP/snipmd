@@ -4,7 +4,7 @@ import { importImage } from './ipc';
 import { basename } from './paths';
 import { showError } from './infobar';
 import { activate, getActiveTab, getTab, openPaths } from './tabs';
-import { placeImages } from './editor/paste';
+import { holdPlace, placeImages } from './editor/paste';
 import { filePathFor, getView, trackImageSave } from './editor/registry';
 
 /** Editor position under the drop point (physical pixels), or undefined to use the cursor. */
@@ -19,11 +19,12 @@ export async function handleDrop(d: DroppedFiles): Promise<void> {
     // Read first: opening notes changes the active tab. The active tab, not the editor view: in read
     // mode the hidden view still holds another note.
     const tabId = d.images.length > 0 ? (getActiveTab()?.id ?? null) : null;
-    const at = tabId ? dropPosition(tabId, d) : undefined;
     if (!tabId) {
+      if (d.images.length > 0) showError(`add ${d.images.map(basename).join(', ')}`, 'no note is open');
       if (d.notes.length > 0) await openPaths(d.notes);
       return;
     }
+    const place = holdPlace(tabId, dropPosition(tabId, d));
     // Tracked from the start, so a close while notes are still opening waits for the images too.
     const results = await trackImageSave(
       tabId,
@@ -31,7 +32,7 @@ export async function handleDrop(d: DroppedFiles): Promise<void> {
         if (d.notes.length > 0) await openPaths(d.notes);
         const notePath = filePathFor(tabId);
         const r = await Promise.allSettled(d.images.map((src) => importImage(tabId, notePath, src)));
-        placeImages(tabId, r.flatMap((x) => (x.status === 'fulfilled' ? [x.value] : [])), at);
+        placeImages(tabId, r.flatMap((x) => (x.status === 'fulfilled' ? [x.value] : [])), place);
         return r;
       })()
     );
