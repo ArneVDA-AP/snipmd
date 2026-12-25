@@ -354,6 +354,13 @@ describe('first save', () => {
     expect(clearInfo).toHaveBeenCalledWith('images:u');
   });
 
+  it('clears the not-on-disk warning of its tab', async () => {
+    vi.mocked(askFirstSave).mockResolvedValue({ folder: '/n', name: 'x.md' });
+    vi.mocked(claimNewNote).mockResolvedValue('/n/x.md');
+    expect(await saveTab('u')).toBe(true);
+    expect(clearInfo).toHaveBeenCalledWith('unsaved:u');
+  });
+
   it('other uses pickSavePath', async () => {
     vi.mocked(askFirstSave).mockResolvedValue('other');
     vi.mocked(pickSavePath).mockResolvedValue('/z/y.md');
@@ -449,6 +456,22 @@ describe('saveAs of a disk tab', () => {
     expect(clearInfo).toHaveBeenCalledWith('save:d');
     expect(scheduleSessionSave).toHaveBeenCalledWith({ immediate: true });
     expect(showError).not.toHaveBeenCalled();
+  });
+
+  it('a Save As that ends after its tab was closed clears the not-on-disk warning', async () => {
+    h.tabs = [mk('d')];
+    let pick!: (path: string) => void;
+    vi.mocked(pickSavePath).mockReturnValue(new Promise((r) => (pick = r)));
+    vi.mocked(copyAssets).mockResolvedValue(null);
+    const saving = saveAs('d');
+    vi.mocked(writeNote).mockRejectedValueOnce('drive removed'); // the write of the close
+    await closeTabWithRestore('d');
+    await tick();
+    expect(showInfo).toHaveBeenCalledWith(expect.objectContaining({ key: 'unsaved:d' }));
+    expect(clearInfo).not.toHaveBeenCalledWith('unsaved:d');
+    pick('/m/b.md');
+    expect(await saving).toBe(true);
+    expect(clearInfo).toHaveBeenCalledWith('unsaved:d');
   });
 
   it('a cancelled dialog changes nothing and reports nothing', async () => {

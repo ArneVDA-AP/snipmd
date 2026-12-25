@@ -44,6 +44,7 @@ Waiting for the owner's choice; none of these blocks the tag:
 - Files and data: the size from which a file is refused, mixed line endings, closed untitled tabs that age out, nested lists that are slow in read mode (#39); an empty file after a failed first save, a note that is a link, access rights and the visible `.tmp`, a drive that is missing at start, old sessions without a stamp, a clock far ahead, images in a "(closed)" copy (#25); performance (#26).
 - *Other folder…* in the first-save bar (#80): not built. Removing it also takes the native dialog, and the overwrite of an existing file, away from Save As of an untitled tab, and the folder picker on macOS is unchecked.
 - Buildable, for 1.1.1 if he wants them: the snapshot during a reopen and commands on non-Latin layouts (#39), the button order in the restore bar and the other structure items (#27), temp folders of the core tests (#29), the remaining test gaps (#98 item 7).
+- A known chance failure: the test "marks fenced code lines with first and last, and nothing around them" (`src/editor/mdStyle.test.ts`) can fail on a loaded machine, also in CI, because CodeMirror stops the first parse of a note after 20 ms. The fix is a fixed clock in that test.
 
 The records of the 2026-11-09 run (plans, reviews, the headless traces and screenshots, the runner logs) are on `archive/1.1-process` under `review/release-1.1.0-rc/` and `findings/release-1.1.0-rc/`.
 
