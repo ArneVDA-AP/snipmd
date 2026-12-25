@@ -108,7 +108,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 ### 6.4 Rename, Save As, promotion
 - **First save of an untitled tab**: move `scratch/<tab-id>/` to `<new-stem>.assets/` (rename; fall back to copy + delete across drives) and rewrite links `untitled.assets/` → `<new-stem>.assets/` in the buffer. The rewrite is one undoable transaction.
 - **Save As** of a disk note (`Ctrl+Shift+S`): copy the image folder to `<new-stem>.assets/` (never overwriting a file there) and rewrite links; the tab continues as the new note. Save As keeps the original note and folder intact, also in the same folder.
-- **One tab per note**: a first save or Save As never takes the path of a note open in another tab; the info bar says so and the tab stays as it was. A closed tab may hold it: reopening it shows the open tab, and its unsaved text opens as a read-only copy.
+- **One tab per note**: a first save or Save As never takes the path of a note open in another tab, or one another tab is saving to; the info bar says which of the two and the tab stays as it was. A closed tab may hold it: reopening it shows the open tab, and its unsaved text opens as a read-only copy.
 - **Rename** in v1 is Save As to the same folder; SnipMD never deletes the old note or its images. The user removes them in Explorer.
 - Only links that start with the exact old prefix are rewritten.
 
@@ -124,7 +124,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 - Contents: open tabs in strip order (id, file path or null, content for untitled and dirty tabs, cursor, scroll, mode), active tab, last-used folder, closed-tabs list, the command menu's toggles. A session without toggles (an older file) gets the defaults.
 - Written atomically, debounced to at most every 500 ms while typing, and immediately after: a paste, opening/closing a tab, a save, window blur, app close.
 - On startup: restore all tabs. For disk-backed tabs that were clean, read the file from disk (never trust the cached copy). For dirty ones, compare with disk and show the conflict bar if the file changed meanwhile. A tab the user makes or opens before the restore is done stays, after the restored tabs, and stays the active one; an untitled one takes a number no restored tab uses.
-- **Closed tabs**: `Ctrl+W` (or middle-click) closes immediately. A bottom info bar shows "<name> closed, with N screenshots. [Restore] Ctrl+Shift+T" for 8 seconds. `Ctrl+Shift+T` restores the most recent closed tab, including after restart. The list keeps the last 20 closed tabs or 14 days, whichever is shorter.
+- **Closed tabs**: `Ctrl+W` (or middle-click) closes immediately. A bottom info bar shows "<name> closed, with N screenshots. [Restore] Ctrl+Shift+T" for 8 seconds. `Ctrl+Shift+T` restores the most recent closed tab, including after restart. The list keeps the last 20 closed tabs or 14 days, whichever is shorter. When the close could not write the note, a bar says that its changes are not on disk until the tab is restored or a later write succeeds.
 
 ## 8. Security
 

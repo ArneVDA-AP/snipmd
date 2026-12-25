@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  tabs: [] as Array<{ id: string; title: string; filePath: string | null; dirty: boolean; text: string; format?: unknown }>,
+  tabs: [] as Array<{ id: string; title: string; filePath: string | null; dirty: boolean; text: string; format?: unknown; closedAt?: number }>,
+  held: null as string | null,
+  openAt: null as string | null,
   log: [] as string[]
 }));
 
@@ -17,11 +19,13 @@ vi.mock('./firstSaveBar', () => ({ askFirstSave: vi.fn() }));
 vi.mock('./editor/links', () => ({ rewriteImagePrefix: vi.fn(), rewrittenText: vi.fn(() => 'rewritten') }));
 vi.mock('./tabs', () => ({
   getTab: (id: string) => h.tabs.find((t) => t.id === id),
-  openTab: (id: string) => h.tabs.find((t) => t.id === id),
+  openTab: (id: string) => h.tabs.find((t) => t.id === id && !t.closedAt),
+  closeTab: async (id: string) => Object.assign(h.tabs.find((t) => t.id === id)!, { closedAt: 1 }),
+  reopenClosed: vi.fn(),
   allTabs: () => h.tabs,
-  openTabAt: () => undefined,
+  openTabAt: () => (h.openAt ? { id: h.openAt } : undefined),
   holdPath: vi.fn(),
-  heldBy: () => undefined,
+  heldBy: () => h.held ?? undefined,
   textOf: (t: { text: string }) => t.text,
   markSaved: vi.fn((id: string, w: { text: string; path?: string }) => {
     const t = h.tabs.find((x) => x.id === id);
@@ -33,7 +37,7 @@ vi.mock('./tabs', () => ({
 }));
 vi.mock('./external', () => ({ handleRefusedWrite: vi.fn(), resolveConflict: vi.fn() }));
 vi.mock('./session', () => ({ flushSession: vi.fn(() => Promise.resolve()), scheduleSessionSave: vi.fn() }));
-vi.mock('./infobar', () => ({ showError: vi.fn(), showInfo: vi.fn(), clearInfo: vi.fn(), errorText: String }));
+vi.mock('./infobar', () => ({ showError: vi.fn(), showInfo: vi.fn(), clearInfo: vi.fn(), clearTabInfo: vi.fn(), errorText: String }));
 
 import { flushDirty, saveAs, saveTab, scheduleAutosave } from './saving';
 import { claimNewNote, copyAssets, pickSavePath, promoteUntitled, writeNote } from './ipc';
@@ -44,7 +48,8 @@ import { isWriting, setConflict } from './diskState';
 import { handleRefusedWrite, resolveConflict } from './external';
 import { trackImageSave } from './editor/registry';
 import { flushSession, scheduleSessionSave } from './session';
-import { clearInfo, showError } from './infobar';
+import { clearInfo, showError, showInfo } from './infobar';
+import { closeTabWithRestore } from './closedTabs';
 import { petMoment } from './pet';
 
 const mk = (id: string) => ({ id, title: id, filePath: `/n/${id}.md`, dirty: true, text: `text ${id}` });
@@ -56,6 +61,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.tabs = [];
   h.log = [];
+  h.held = h.openAt = null;
   vi.useRealTimers();
   ['a', 's1', 's2', 'm1', 'f1', 'f2', 'c', 'u', 'd', 'q1'].forEach((i) => setConflict(i, false));
   vi.mocked(flushSession).mockImplementation(() => Promise.resolve());
@@ -223,6 +229,19 @@ describe('write failures', () => {
     expect(clearInfo).toHaveBeenCalledWith('save:f1');
     expect(clearInfo).not.toHaveBeenCalledWith('save:f2');
   });
+
+  it('a later write of a closed tab clears its not-on-disk warning', async () => {
+    h.tabs = [mk('cw')];
+    vi.mocked(writeNote).mockRejectedValueOnce('drive removed');
+    await closeTabWithRestore('cw');
+    await tick();
+    const warning = vi.mocked(showInfo).mock.calls.map((c) => c[0]).find((b) => b.text.includes('not on disk'))!;
+    expect(warning.key).toBeTruthy();
+    expect(clearInfo).not.toHaveBeenCalledWith(warning.key);
+    await flushDirty(); // the drive is back at the next blur
+    expect(h.tabs[0].dirty).toBe(false);
+    expect(clearInfo).toHaveBeenCalledWith(warning.key);
+  });
 });
 
 const untitled = () => ({ id: 'u', title: 'Untitled-1', filePath: null as string | null, dirty: true, text: 'hello' });
@@ -341,6 +360,18 @@ describe('first save', () => {
     expect(await saveTab('u')).toBe(true);
     expect(claimNewNote).not.toHaveBeenCalled();
     expect(promoteUntitled).toHaveBeenCalledWith('u', '/z/y.md');
+  });
+
+  it('a path another tab is saving to is refused with that reason', async () => {
+    vi.mocked(askFirstSave).mockResolvedValue({ folder: '/n', name: 'x.md' });
+    h.held = h.openAt = 'other'; // tabs.ts finds the saving tab as the open tab of the path too
+    expect(await saveTab('u')).toBe(false);
+    expect(showError).toHaveBeenLastCalledWith('save Untitled-1', new Error('x.md is being saved by another tab'), 'save:u');
+    h.held = null; // that save is done: now the note is simply open there
+    expect(await saveTab('u')).toBe(false);
+    expect(showError).toHaveBeenLastCalledWith('save Untitled-1', new Error('x.md is open in another tab'), 'save:u');
+    expect(claimNewNote).not.toHaveBeenCalled();
+    expect(writeNote).not.toHaveBeenCalled();
   });
 
   it('null writes nothing', async () => {

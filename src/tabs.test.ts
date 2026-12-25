@@ -855,7 +855,7 @@ describe('a first save or Save As holds its path while it runs', () => {
     expect(onPath('C:/n/q.md')).toEqual(['a']);
   });
 
-  it('a second save to the path a running Save As holds is refused with the open-in-another-tab bar', async () => {
+  it('a second save to the path a running Save As holds is refused with the being-saved bar', async () => {
     vi.mocked(readNote).mockResolvedValue(note('a text'));
     await restore(session([tab({ id: 'a', title: 'a.md', filePath: 'C:/n/a.md' }), tab({ id: 'u', title: 'Untitled-1', content: 'mine' })]));
     vi.mocked(pickSavePath).mockResolvedValue('C:/n/q.md');
@@ -863,7 +863,7 @@ describe('a first save or Save As holds its path while it runs', () => {
     const saved = saveAs('a');
     await flush();
     expect(await saveTab('u')).toBe(false);
-    expect(vi.mocked(showError).mock.calls[0].slice(0, 2)).toEqual(['save Untitled-1', new Error('q.md is open in another tab')]);
+    expect(vi.mocked(showError).mock.calls[0].slice(0, 2)).toEqual(['save Untitled-1', new Error('q.md is being saved by another tab')]);
     copied();
     expect(await saved).toBe(true);
     expect(vi.mocked(writeNote).mock.calls.map((c) => c[0])).toEqual(['C:/n/q.md']);
@@ -878,7 +878,7 @@ describe('a first save or Save As holds its path while it runs', () => {
     await flush(); // the Save As copies the images
     await closeTab('a3');
     expect(await saveTab('u3')).toBe(false);
-    expect(vi.mocked(showError).mock.calls[0].slice(0, 2)).toEqual(['save Untitled-1', new Error('q3.md is open in another tab')]);
+    expect(vi.mocked(showError).mock.calls[0].slice(0, 2)).toEqual(['save Untitled-1', new Error('q3.md is being saved by another tab')]);
     copied();
     expect(await saved).toBe(true);
     expect(vi.mocked(writeNote).mock.calls.map((c) => [c[0], c[1]])).toEqual([['C:/n/q3.md', 'a text']]);

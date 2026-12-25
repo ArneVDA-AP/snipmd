@@ -20,6 +20,12 @@ const AUTOSAVE_MS = 1000;
 const errorKey = (id: string): string => `save:${id}`;
 const imagesKey = (id: string): string => `images:${id}`;
 
+/** The note is on disk: ends the bar of a failed save, and the one closedTabs.ts shows for a close that could not write. */
+function clearSaveBars(id: string): void {
+  clearInfo(errorKey(id));
+  clearInfo(`unsaved:${id}`);
+}
+
 /**
  * One note write, marked for the external-change watch. With `expected`, a file that is not what the
  * tab expects is not written: the watch is told and null comes back.
@@ -58,7 +64,7 @@ function writeTab(tab: TabState): Promise<boolean> {
       if (!stamp) return false;
       // A Save As that switched the tab meanwhile owns its stamp now; this write was to the old file.
       if (tab.filePath === path) markSaved(tab.id, { text, stamp });
-      clearInfo(errorKey(tab.id));
+      clearSaveBars(tab.id);
       return true;
     } catch (err) {
       showError(`save ${tab.title}`, err, errorKey(tab.id));
@@ -79,7 +85,9 @@ function writeTab(tab: TabState): Promise<boolean> {
  */
 function hold(tab: TabState, path: string): void {
   const other = (id: string | undefined) => id !== undefined && id !== tab.id;
-  if (other(openTabAt(path)?.id) || other(heldBy(path))) throw new Error(`${basename(path)} is open in another tab`);
+  // The saving tab first: openTabAt finds it too, but its note is not there yet.
+  const why = other(heldBy(path)) ? 'being saved by' : other(openTabAt(path)?.id) ? 'open in' : '';
+  if (why) throw new Error(`${basename(path)} is ${why} another tab`);
   holdPath(tab.id, path);
 }
 
@@ -103,7 +111,7 @@ async function firstSave(tab: TabState): Promise<boolean> {
     if (!stamp) return false;
     markSaved(tab.id, { text, stamp, path: target });
     setLastFolder(dirname(target));
-    clearInfo(errorKey(tab.id));
+    clearSaveBars(tab.id);
   } catch (err) {
     showError(`${step} ${tab.title}`, err, errorKey(tab.id));
     return false;
@@ -159,7 +167,7 @@ async function copyTo(tab: TabState, old: string): Promise<boolean> {
     markSaved(tab.id, { text, stamp, path: target });
     resolveConflict(tab.id); // the new file has no outside change to settle
     setLastFolder(dirname(target));
-    clearInfo(errorKey(tab.id));
+    clearSaveBars(tab.id);
     return true;
   } catch (err) {
     showError(`${step} ${tab.title}`, err, errorKey(tab.id));
