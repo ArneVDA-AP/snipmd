@@ -21,11 +21,31 @@ SPEC §13 is built and on `main` (PRs #19, #32, #34, #35); `release-macos.yml` b
 ## 1.1
 `v1.1.0-1` to `v1.1.0-4` are pre-releases; `CHANGELOG.md` says what they add. `v1.1.0-4` (Snip walks to the tab, the wake-up friend) is published with the Windows files and a macOS preview.
 
-Open before the 1.1.0 tag, after the run of 2026-11-09 (the release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags):
-1. **Code defects from the candidate review**: the three found are fixed on the release branch (PR #105 is merged, head 6e62404). A second save shortly after a nap no longer leaves Snip asleep; a nap that starts during a moment at a tab ends with Snip at home; a save cannot take a path another tab is saving to.
-2. **Headless checks of Snip on the candidate**: 14 cases OK on the fixed code (rerun of 2026-11-09). The two reviewer defects were reproduced before the fix and are gone after it. Two minor rendering findings are deferred (issue #106). The records of this run (plans, reviews, the headless traces and screenshots, the runner logs) are on `archive/1.1-process` under `review/release-1.1.0-rc/` and `findings/release-1.1.0-rc/`.
-3. **Left for the owner, on his PC**: install the candidate over the installed `1.1.0-4`; the short real-window check of Snip (walk to a tab, nap, the friend); the hardware checks (display scale 125 % and 150 %, a second monitor, AZERTY) where hardware exists; one day of use; the budgets in `docs/releasing.md` with `tools\measure\measure.ps1`; then the tag `v1.1.0`. The test plan is on the branch test/w11-20261109.
-4. **After the tag**: *Release macOS* with *publish*; the smoke test of the published setup, including the install over `1.0.0` and over `1.1.0-4`; Dependabot #101 and #102 go into 1.1.1.
+The release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags. **The candidate changed after the build of 2026-11-09**: on 2026-12-25 the branch got fixes from the backlog and the spell check toggle. That build and the checks done on it no longer cover the release, so the owner test runs on a new build of the new head.
+
+Built on 2026-12-25, each with tests; `CHANGELOG.md` says what a user notices:
+- #109: spell check is a toggle, off by default. The dictionary language is still open.
+- #39: a tab opened during the restore stays; a first start with an unreadable file gets an empty tab; held word keys repeat in text fields; read mode shows an image still being looked up; the copy-into-itself guard ignores letter case on Windows.
+- #25: a save to a drive root, the lasting "not on disk" bar, `<...>` links and reference definitions.
+- #98: item 2 (one tab per note after a restore), and the bar text for a path another tab is saving to.
+- #106: items 1, 5 and 7, and the nap and glance cases of item 4.
+
+Pull requests #110 and #120 to #125 are reviewed and go into this branch before the tag.
+
+Open before the 1.1.0 tag:
+1. **A new Windows build of the head of `claude/release-1.1.0`**, and a green *Windows run* on the same head.
+2. **The owner's test, on his PC, on that build**: install it over the installed `1.1.0-4`; the short real-window check of Snip (walk to a tab, nap, the friend, clear of the close button); the hardware checks (display scale 125 % and 150 %, also for #106 item 2, a second monitor, AZERTY) where hardware exists; one day of use, unless he waives it; the budgets in `docs/releasing.md` with `tools\measure\measure.ps1`. The test plan is on the branch test/w11-20261109; it was written before the changes of 2026-12-25.
+3. **The owner merges #100 and pushes the tag `v1.1.0`.**
+4. **After the tag**: *Release macOS* with *publish*; the smoke test of the published setup, including the install over `1.0.0` and over `1.1.0-4`; the open Dependabot PRs (#115, #118, #119) go into 1.1.1.
+
+Waiting for the owner's choice; none of these blocks the tag:
+- Accounts and settings: the Apple Developer Program, SignPath, the asset pack, deleting merged branches automatically (#29), the way of working (#22).
+- Product: a notice about a newer version (#51) and with it the setup page (#74); plugins or core (#81, with #58 and #82 to #91); renaming from the tab (#59); a permission for the window title (#53); whether #54, #55 and #56 still belong to SnipMD; which of #93, #94 and #95 comes first; the native-core research (#99); the spell check language (#109); a `.markdown` name in the first-save bar (#98 item 4); what Snip does when its tab closes or moves, whether its friend turns round, and how long the friend's walk may take (#106 items 3, 4 and 6).
+- Files and data: the size from which a file is refused, mixed line endings, closed untitled tabs that age out, nested lists that are slow in read mode (#39); an empty file after a failed first save, a note that is a link, access rights and the visible `.tmp`, a drive that is missing at start, old sessions without a stamp, a clock far ahead, images in a "(closed)" copy (#25); performance (#26).
+- *Other folder…* in the first-save bar (#80): not built. Removing it also takes the native dialog, and the overwrite of an existing file, away from Save As of an untitled tab, and the folder picker on macOS is unchecked.
+- Buildable, for 1.1.1 if he wants them: the snapshot during a reopen and commands on non-Latin layouts (#39), the button order in the restore bar and the other structure items (#27), temp folders of the core tests (#29), the remaining test gaps (#98 item 7).
+
+The records of the 2026-11-09 run (plans, reviews, the headless traces and screenshots, the runner logs) are on `archive/1.1-process` under `review/release-1.1.0-rc/` and `findings/release-1.1.0-rc/`.
 
 Done for 1.1.0 (2026-11-01): #79 fixed (PR #96: *Save again* expects no file; a save never takes a path another open tab holds). SPEC §12 matches what ships (PR #97: `Ctrl+P` #93, TextPack #94 and the diff view #95 are later). Hygiene pass and final whole-app review done on the candidate (no blocker; the one major, two tabs on one note through opens, fixed there; minors in #98 and #25). The reviews are on `archive/1.1-process` under `review/release-1.1.0/`.
 
@@ -62,3 +82,6 @@ How we work, one line each: what, and why. Autonomous runs add theirs here. Prod
 - **Install route for the test** (session, 2026-11-09). The installed `1.1.0-4` goes to the candidate directly, with "Do not uninstall". The owner's PC has had `1.1.0-4` since 2026-10-27 (the exe's version; a registry read from a session shell showed a stale `1.1.0-3`), so the update step of the October plan is already done.
 - **Asset pack** (session, 2026-11-09). The untracked `assets/snipmd-asset-pack/` folder is the owner's choice after 1.1.0; it is not part of the release. The release holds only what was tested.
 - **One day of use** (session, 2026-11-09). T3 gates the tag unless the owner waives it. Use over a day shows what a short check cannot.
+- **Version 1.1.0** (autonomous run, 2026-12-25). The version stays 1.1.0 after the new work, because no `v1.1.0` tag exists and nothing was released under that number.
+- **Outside pull requests** (autonomous run, 2026-12-25). They are merged into the release branch with a merge commit, so the contributor's commits and name stay in the history and `main` gets nothing before the owner's test.
+- **Pull requests that wait for the owner** (autonomous run, 2026-12-25). A PR with dependency, CI, install-script or permission changes is not merged without him, because such a change can run code or widen access beyond what a review of the diff can show.
