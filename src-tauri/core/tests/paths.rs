@@ -84,6 +84,33 @@ fn everything_else_fails() {
 }
 
 #[test]
+fn dot_dot_stops_at_the_root_of_a_share_or_drive() {
+    let mut s = AllowedSet::new();
+    s.allow_note(Path::new("\\\\srv\\share\\x.md"));
+    s.allow_note(Path::new("C:\\x.md"));
+    // normPath in src/paths.ts reads them the same way, so the page and Rust name one file.
+    for (p, want) in [
+        ("\\\\srv\\share\\..\\x.md", "//srv/share/x.md"),
+        ("//srv/share/../../../x.md", "//srv/share/x.md"),
+        ("//srv/share/a/./../x.md", "//srv/share/x.md"),
+        ("C:\\..\\x.md", "C:/x.md"),
+    ] {
+        assert_eq!(s.check(Path::new(p)).unwrap(), Path::new(want), "{p}");
+    }
+}
+
+#[test]
+fn dot_dot_never_reaches_another_share() {
+    let mut s = AllowedSet::new();
+    s.allow_dir(Path::new("//srv/share/notes"));
+    assert!(s.check(Path::new("//srv/share/notes/../../notes/x.md")).is_ok());
+    assert!(s.check(Path::new("//srv/share/notes/../../other/notes/x.md")).is_err());
+    let mut other = AllowedSet::new();
+    other.allow_dir(Path::new("//srv/other"));
+    assert!(other.check(Path::new("//srv/share/../other/x.md")).is_err());
+}
+
+#[test]
 fn relative_input_is_not_relative_error() {
     let s = set();
     for p in ["a.md", "..\\a.md", "C:a.md"] {
