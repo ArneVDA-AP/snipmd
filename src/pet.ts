@@ -52,11 +52,13 @@ let play: ((state: State) => void) | null = null;
 let draw: typeof import('./petSprite').drawPet | undefined;
 let backTimer: ReturnType<typeof setTimeout> | undefined;
 let lastSave = 0;
+let napTimer: ReturnType<typeof setTimeout> | undefined;
 let tabEl: (id: string) => HTMLElement | undefined;
 let glanceTimer: ReturnType<typeof setTimeout> | undefined;
 let snip: Crab;
 /** The friend who wakes Snip from a nap; drawn on its first visit, then kept hidden between visits. */
 let friend: Crab | undefined;
+const friendHere = () => friend !== undefined && !friend.svg.classList.contains('gone');
 /** Bumped by every moment, so a visit that a newer moment overtook stops where it is. */
 let visit = 0;
 
@@ -89,14 +91,15 @@ let reducedMotion: MediaQueryList | undefined; // made on first use: one live qu
 const still = () => (reducedMotion ??= matchMedia('(prefers-reduced-motion: reduce)')).matches;
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** One timer for the nap; a save only notes the time, so a save every second costs no timer. */
+/**
+ * One timer until the nap is due; a save only notes the time, so a save every second costs no timer. A visit
+ * under way plays out first: once Snip is idle at home it checks again, and a nap that is due starts there.
+ */
 function napCheck(): void {
+  clearTimeout(napTimer);
   const left = lastSave + SLEEP_MS - Date.now();
-  if (left <= 0) {
-    clearTimeout(backTimer);
-    show('sleep');
-  }
-  setTimeout(napCheck, left > 0 ? left : SLEEP_MS);
+  if (left > 0) napTimer = setTimeout(napCheck, left);
+  else if (state === 'idle') show('sleep');
 }
 
 /** Fills the tab bar's slot with Snip, idle, and shows it or not. `tab` finds a tab's element in the bar. */
@@ -142,7 +145,7 @@ function spot(id: string): number | undefined {
   const center = Math.max(tab.left + w / 2, tab.right - CLOSE_ROOM - w / 2);
   if (tab.width === 0 || center - w / 2 < strip.left || center + w / 2 > strip.right) return undefined;
   const home = slot.getBoundingClientRect();
-  return Math.round((center - (home.left + home.width / 2)) / cellPx()) * cellPx();
+  return Math.floor((center - (home.left + home.width / 2)) / cellPx()) * cellPx(); // to the left: never into the button
 }
 
 const pose = (x: number, face: number) => `translateX(${x}px) scaleX(${face})`;
@@ -165,13 +168,13 @@ const easeAt = (p: number) => Math.acos(1 - 2 * p) / Math.PI;
 
 /**
  * Walks `crab` sideways to `to`, one cell per step, looking where it goes: slow to start, quicker in
- * the middle, slowing to stop. Resolves false when a newer walk took over.
+ * the middle, slowing to stop. Resolves when it arrives or a newer walk took over.
  */
-async function walk(crab: Crab, to: number): Promise<boolean> {
+async function walk(crab: Crab, to: number): Promise<void> {
   const cell = cellPx();
   let at = crab.x;
   if (crab.walker && crab.walking) {
-    // A cut walk: start from the last cell its keyframes reached; cancelling it resolves its walk false.
+    // A cut walk: start from the last cell its keyframes reached; cancelling it ends its walk.
     const t = crab.walker.effect?.getComputedTiming().progress ?? 1;
     at = crab.path.filter((k) => k.offset <= t).at(-1)!.x;
   }
@@ -189,9 +192,8 @@ async function walk(crab: Crab, to: number): Promise<boolean> {
   try {
     await a.finished;
     crab.walking = false;
-    return true;
   } catch {
-    return false; // cancelled by a newer walk
+    // cancelled by a newer walk, which owns the crab now
   }
 }
 
@@ -204,7 +206,7 @@ function armGlance(): void {
 function glance(): void {
   if (!document.hasFocus()) return;
   armGlance();
-  if (state !== 'idle' || slot.hidden || still()) return; // idle is only shown at home, standing
+  if (state !== 'idle' || slot.hidden || still() || friendHere()) return; // idle is only shown at home, standing
   const me = visit;
   turn(snip, -1);
   setTimeout(() => me === visit && turn(snip, 1), 900);
@@ -214,7 +216,8 @@ function glance(): void {
 export function petMoment(moment: Moment, tab?: string): void {
   if (moment === 'saved') {
     lastSave = Date.now();
-    if (state === 'sleep' && snip) void wakeUp();
+    // A friend in view is already on its way to wake Snip: a second save changes nothing.
+    if (state === 'sleep' && snip && !friendHere()) void wakeUp();
     return;
   }
   if (snip) void visitTab(moment, tab); // a moment before Snip is mounted is let go
@@ -236,11 +239,13 @@ async function visitTab(moment: Exclude<Moment, 'saved'>, tab: string | undefine
   }, ms * runs);
 }
 
-/** Home, idle, Snip looks over the bar a moment before it turns round. */
+/** Home, idle, Snip looks over the bar a moment before it turns round, and naps when that is due. */
 async function settle(me: number): Promise<void> {
   show('idle');
   await wait(LOOK_MS);
-  if (me === visit) turn(snip, 1);
+  if (me !== visit) return;
+  turn(snip, 1);
+  napCheck();
 }
 
 /** The friend, drawn on first use in the claw and body colours swapped. None before the sprites load. */
@@ -265,17 +270,21 @@ async function wakeUp(): Promise<void> {
   const me = ++visit;
   clearTimeout(backTimer);
   const f = slot.hidden || still() ? undefined : theFriend();
-  if (!f) return show('idle');
+  if (!f) {
+    show('idle');
+    return napCheck();
+  }
   const cell = cellPx();
   const away = Math.ceil((window.innerWidth - slot.getBoundingClientRect().left) / cell) * cell;
-  place(f, away, 1); // a friend still leaving from the last nap turns round off-screen
+  place(f, away, 1);
   f.svg.classList.remove('gone');
   const leave = async () => {
-    if (!(await walk(f, away))) return; // a newer visit turned it round
+    await walk(f, away);
     f.svg.classList.add('gone');
     f.svg.getAnimations({ subtree: true }).forEach((a) => a.cancel()); // nothing plays out of sight
   };
-  if (!(await walk(f, snip.x + cell * (CELLS + 1))) || me !== visit) return leave();
+  await walk(f, snip.x + cell * (CELLS + 1));
+  if (me !== visit) return leave();
   f.set('clap'); // the tap
   await wait(500);
   if (me !== visit) return leave();

@@ -5,11 +5,12 @@ import { askFirstSave } from './firstSaveBar';
 import { rewriteImagePrefix, rewrittenText } from './editor/links';
 import { beginWrite, endWrite, inConflict } from './diskState';
 import { handleRefusedWrite, resolveConflict } from './external';
-import { allTabs, getTab, markSaved, openTab, openTabAt, setLastFolder, textOf } from './tabs';
+import { allTabs, getTab, heldBy, holdPath, markSaved, openTab, openTabAt, setLastFolder, textOf } from './tabs';
 import { flushSession, scheduleSessionSave } from './session';
 import { clearInfo, showError } from './infobar';
 import { basename, dirname, normPath, samePath } from './paths';
 import { imageSavesSettled } from './editor/registry';
+import { petMoment } from './pet';
 
 /** Per tab: the write in progress, and the one write queued behind it that later saves join. */
 const running = new Map<string, Promise<boolean>>();
@@ -19,6 +20,12 @@ const AUTOSAVE_MS = 1000;
 const errorKey = (id: string): string => `save:${id}`;
 const imagesKey = (id: string): string => `images:${id}`;
 
+/** The note is on disk: ends the bar of a failed save, and the one closedTabs.ts shows for a close that could not write. */
+function clearSaveBars(id: string): void {
+  clearInfo(errorKey(id));
+  clearInfo(`unsaved:${id}`);
+}
+
 /**
  * One note write, marked for the external-change watch. With `expected`, a file that is not what the
  * tab expects is not written: the watch is told and null comes back.
@@ -27,7 +34,10 @@ async function writeFile(tab: TabState, path: string, text: string, format: Text
   beginWrite(tab.id);
   try {
     const out = await writeNote(path, text, format, expected);
-    if ('written' in out) return out.written;
+    if ('written' in out) {
+      petMoment('saved'); // only a write: a reload from disk is not the user's save (SPEC §4)
+      return out.written;
+    }
     handleRefusedWrite(tab.id, out.changed);
     return null;
   } finally {
@@ -54,7 +64,7 @@ function writeTab(tab: TabState): Promise<boolean> {
       if (!stamp) return false;
       // A Save As that switched the tab meanwhile owns its stamp now; this write was to the old file.
       if (tab.filePath === path) markSaved(tab.id, { text, stamp });
-      clearInfo(errorKey(tab.id));
+      clearSaveBars(tab.id);
       return true;
     } catch (err) {
       showError(`save ${tab.title}`, err, errorKey(tab.id));
@@ -69,11 +79,16 @@ function writeTab(tab: TabState): Promise<boolean> {
 
 /**
  * Two open tabs on one file would write over each other, so a save never takes a path another open
- * tab holds. A closed tab may: reopening it joins the open one and keeps its unsaved text in a copy.
+ * tab holds, or any tab, closed too, is saving to; from here until the save ends, the path is held
+ * for this one. A closed tab's own path may be taken: reopening it joins the open one and keeps its
+ * unsaved text in a copy.
  */
-function refuseHeld(tab: TabState, path: string): void {
-  const held = openTabAt(path);
-  if (held && held !== tab) throw new Error(`${basename(path)} is open in another tab`);
+function hold(tab: TabState, path: string): void {
+  const other = (id: string | undefined) => id !== undefined && id !== tab.id;
+  // The saving tab first: openTabAt finds it too, but its note is not there yet.
+  const why = other(heldBy(path)) ? 'being saved by' : other(openTabAt(path)?.id) ? 'open in' : '';
+  if (why) throw new Error(`${basename(path)} is ${why} another tab`);
+  holdPath(tab.id, path);
 }
 
 /**
@@ -86,20 +101,22 @@ async function firstSave(tab: TabState): Promise<boolean> {
     const choice = await askFirstSave(tab, textOf(tab));
     if (!choice) return false;
     step = 'save';
-    if (choice !== 'other') refuseHeld(tab, `${choice.folder}/${choice.name}`); // before the claim creates the file
+    if (choice !== 'other') hold(tab, `${choice.folder}/${choice.name}`); // before the claim creates the file
     const picked = choice === 'other' ? await pickSavePath(tab.title) : await claimNewNote(choice.folder, choice.name);
     if (!picked) return false;
     const target = normPath(picked);
-    refuseHeld(tab, target);
+    hold(tab, target);
     const text = textOf(tab);
     const stamp = await writeFile(tab, target, text, null, null);
     if (!stamp) return false;
     markSaved(tab.id, { text, stamp, path: target });
     setLastFolder(dirname(target));
-    clearInfo(errorKey(tab.id));
+    clearSaveBars(tab.id);
   } catch (err) {
     showError(`${step} ${tab.title}`, err, errorKey(tab.id));
     return false;
+  } finally {
+    holdPath(tab.id);
   }
   await imageSavesSettled(tab.id); // a paste that started before the save may still land in scratch
   await moveImages(tab);
@@ -139,7 +156,7 @@ async function copyTo(tab: TabState, old: string): Promise<boolean> {
     const target = normPath(picked);
     if (samePath(target, old)) return saveTab(tab.id);
     step = 'save';
-    refuseHeld(tab, target);
+    hold(tab, target);
     step = 'copy the images of';
     const move = await copyAssets(old, target);
     step = 'save';
@@ -150,11 +167,13 @@ async function copyTo(tab: TabState, old: string): Promise<boolean> {
     markSaved(tab.id, { text, stamp, path: target });
     resolveConflict(tab.id); // the new file has no outside change to settle
     setLastFolder(dirname(target));
-    clearInfo(errorKey(tab.id));
+    clearSaveBars(tab.id);
     return true;
   } catch (err) {
     showError(`${step} ${tab.title}`, err, errorKey(tab.id));
     return false;
+  } finally {
+    holdPath(tab.id);
   }
 }
 

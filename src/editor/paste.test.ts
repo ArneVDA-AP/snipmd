@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
 vi.mock('../ipc', () => ({ saveImage: vi.fn() }));
@@ -13,11 +14,12 @@ import { saveImage } from '../ipc';
 import { showError } from '../infobar';
 import { scheduleSessionSave } from '../session';
 import { createEditorState } from './setup';
-import { pastePlainText, placeImages } from './paste';
+import { holdPlace, pastePlainText, placeImages } from './paste';
 import { applyToTab, getState, initRegistry, setState, setView } from './registry';
 import { primeAssetCache } from './imageWidget';
 import { markPasteVisible } from '../perf';
 import { petMoment } from '../pet';
+import type { SavedImage } from '../types';
 
 initRegistry({ filePathOf: () => null, onChange: () => {} });
 
@@ -49,6 +51,8 @@ function paste(text: string, withImage: boolean, extraItems: { type: string; get
 }
 const keydown = (init: KeyboardEventInit) => view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
 
+/** Images that land at once, at `at` or the cursor. */
+const place = (images: SavedImage[], at?: number, tab = 'a') => placeImages(tab, images, holdPlace(tab, at));
 const img = (link: string) => ({ link, absPath: `/abs/${link}` });
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -158,7 +162,7 @@ describe('paste rules', () => {
 describe('placeImages', () => {
   it('mid-line keeps the line text, puts the link below and the cursor on a new empty line', () => {
     mount('hello\nworld', 2);
-    placeImages('a', [img('l.png')]);
+    place([img('l.png')]);
     expect(view.state.doc.toString()).toBe('hello\n![snip](l.png)\n\nworld');
     expect(view.state.selection.main.head).toBe('hello\n![snip](l.png)\n'.length);
     expect(scheduleSessionSave).toHaveBeenCalledWith({ immediate: true }); // SPEC §7: right after a paste
@@ -168,7 +172,7 @@ describe('placeImages', () => {
 
   it('a tab that is gone takes nothing and throws nothing', () => {
     mount('A');
-    expect(() => placeImages('nope', [img('l.png')])).not.toThrow();
+    expect(() => place([img('l.png')], undefined, 'nope')).not.toThrow();
     expect(view.state.doc.toString()).toBe('A');
     expect(scheduleSessionSave).toHaveBeenCalledWith({ immediate: true });
   });
@@ -182,34 +186,34 @@ describe('placeImages', () => {
 
   it('an empty line takes the link and the cursor stays on an empty line before the next text', () => {
     mount('a\n\nb', 2);
-    placeImages('a', [img('l.png')]);
+    place([img('l.png')]);
     expect(view.state.doc.toString()).toBe('a\n![snip](l.png)\n\nb');
     expect(view.state.selection.main.head).toBe('a\n![snip](l.png)\n'.length);
   });
 
   it('last line without a line break gets one', () => {
     mount('end');
-    placeImages('a', [img('l.png')]);
+    place([img('l.png')]);
     expect(view.state.doc.toString()).toBe('end\n![snip](l.png)\n');
     expect(view.state.selection.main.head).toBe(view.state.doc.length);
   });
 
   it('at on another line wins over the cursor', () => {
     mount('one\ntwo\nthree', 0);
-    placeImages('a', [img('l.png')], 5);
+    place([img('l.png')], 5);
     expect(view.state.doc.toString()).toBe('one\ntwo\n![snip](l.png)\n\nthree');
   });
 
   it('several images go in one block, in order, with no user text between them', () => {
     mount('A\nB\nC', 0);
-    placeImages('a', [img('one.png'), img('two.png')], 0);
+    place([img('one.png'), img('two.png')], 0);
     expect(view.state.doc.toString()).toBe('A\n![snip](one.png)\n![snip](two.png)\n\nB\nC');
     expect(view.state.selection.main.head).toBe('A\n![snip](one.png)\n![snip](two.png)\n'.length);
   });
 
   it('an empty next line is used, not doubled', () => {
     mount('A\n\nB', 0);
-    placeImages('a', [img('l.png')]);
+    place([img('l.png')]);
     expect(view.state.doc.toString()).toBe('A\n![snip](l.png)\n\nB');
     expect(view.state.selection.main.head).toBe('A\n![snip](l.png)\n'.length);
   });
@@ -217,10 +221,124 @@ describe('placeImages', () => {
   it('nothing to place changes nothing and saves nothing', () => {
     mount('A');
     vi.mocked(petMoment).mockClear();
-    placeImages('a', []);
+    place([]);
     expect(view.state.doc.toString()).toBe('A');
     expect(scheduleSessionSave).not.toHaveBeenCalled();
     expect(petMoment).not.toHaveBeenCalled();
+  });
+});
+
+describe('typing while the image saves', () => {
+  /** Starts a paste whose save ends when the returned function is called. */
+  function slowPaste(link = 'l.png'): () => Promise<void> {
+    let done!: (v: SavedImage) => void;
+    mockSave.mockReturnValueOnce(new Promise((r) => (done = r)));
+    paste('', true);
+    return async () => {
+      await flush();
+      done(img(link));
+      await flush();
+    };
+  }
+  const type = (text: string) => view.dispatch(view.state.replaceSelection(text));
+  /** The document with `|` where the cursor is. */
+  const shown = () => {
+    const { doc, selection } = view.state;
+    return `${doc.sliceString(0, selection.main.head)}|${doc.sliceString(selection.main.head)}`;
+  };
+
+  it('on an empty line the image goes above the text typed there, and the cursor stays in it', async () => {
+    mount('intro\n');
+    const land = slowPaste();
+    type('one\ntwo');
+    await land();
+    expect(shown()).toBe('intro\n![snip](l.png)\none\ntwo|');
+  });
+
+  it('a cursor put back at the start of that text stays with the text', async () => {
+    mount('');
+    const land = slowPaste();
+    type('one');
+    view.dispatch({ selection: { anchor: 0 } });
+    await land();
+    expect(shown()).toBe('![snip](l.png)\n|one');
+  });
+
+  it('after Enter on a line with text the image stays below that line', async () => {
+    mount('intro');
+    const land = slowPaste();
+    type('\nnext');
+    await land();
+    expect(shown()).toBe('intro\n![snip](l.png)\nnext|');
+  });
+
+  it('typing on at the end of the same line keeps the line whole and the cursor below the image', async () => {
+    mount('intro');
+    const land = slowPaste();
+    type(' more');
+    await land();
+    expect(shown()).toBe('intro more\n![snip](l.png)\n|');
+  });
+
+  it('edits above move the place along, and a cursor elsewhere is left alone', async () => {
+    mount('a\nb\nc', 2);
+    const land = slowPaste();
+    view.dispatch({ changes: { from: 0, insert: 'new\n' }, selection: { anchor: 1 } });
+    await land();
+    expect(shown()).toBe('n|ew\na\nb\n![snip](l.png)\nc');
+  });
+
+  it.each([
+    ['intro', 'intro\n'],
+    ['', '']
+  ])('two pastes after %j keep their order, whichever save ends first', async (doc, before) => {
+    for (const secondFirst of [false, true]) {
+      mount(doc);
+      const one = slowPaste('1.png');
+      const two = slowPaste('2.png');
+      await (secondFirst ? two() : one());
+      await (secondFirst ? one() : two());
+      expect(shown()).toBe(`${before}![snip](1.png)\n![snip](2.png)\n|`);
+    }
+  });
+
+  it('two pastes on an empty line both go above the text typed after them', async () => {
+    mount('');
+    const one = slowPaste('1.png');
+    const two = slowPaste('2.png');
+    type('text');
+    await one();
+    await two();
+    expect(shown()).toBe('![snip](1.png)\n![snip](2.png)\ntext|');
+  });
+
+  it('a failed save lets its place go, and the next paste is not affected', async () => {
+    mount('x');
+    // A place that stays held shows nowhere in the note, so the effects are watched: a hold carries its place, a release that place's id.
+    const effects: unknown[] = [];
+    const watch = EditorView.updateListener.of((u) => u.transactions.forEach((tr) => effects.push(...tr.effects.map((e) => e.value))));
+    view.dispatch({ effects: StateEffect.appendConfig.of(watch) });
+    effects.length = 0;
+    mockSave.mockRejectedValueOnce(new Error('disk full'));
+    paste('', true);
+    expect(effects).toEqual([expect.objectContaining({ id: expect.any(Number) })]);
+    const held = effects[0] as { id: number };
+    await flush();
+    expect(effects).toEqual([held, held.id]);
+    const land = slowPaste();
+    await land();
+    expect(shown()).toBe('x\n![snip](l.png)\n|');
+  });
+
+  it('a drop on another line moves the cursor below it, unless the user typed on meanwhile', () => {
+    mount('one\ntwo\nthree', 3);
+    placeImages('a', [img('1.png')], holdPlace('a', 5));
+    expect(shown()).toBe('one\ntwo\n![snip](1.png)\n|\nthree');
+    mount('one\ntwo\nthree', 3);
+    const held = holdPlace('a', 5);
+    type('!');
+    placeImages('a', [img('2.png')], held);
+    expect(shown()).toBe('one!|\ntwo\n![snip](2.png)\nthree');
   });
 });
 

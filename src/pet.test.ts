@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // jsdom has neither media queries nor Web Animations: record what Snip asks for.
 const played: { el: Element; keys: Keyframe[]; opts: KeyframeAnimationOptions; paused: boolean; done: () => void; cut: () => void }[] = [];
 let reduced = false;
+/** Who listens to the reduced motion query. */
+let onReduced: (() => void)[] = [];
 let focused = true;
 /** How far, in time, a cut animation got. */
 let progress = 0.5;
@@ -19,12 +21,17 @@ for (const [id, left] of [['a', 0], ['b', 60]] as const) {
 }
 /** The walks the crabs started, as their first and last pose; a still placement (duration 0) is no walk. */
 const walks = () => played.filter((p) => p.el.tagName === 'svg' && p.opts.duration).map((p) => [p.keys[0].transform, p.keys.at(-1)!.transform]);
+const lastOf = (el: Element) => played.filter((p) => p.el === el).at(-1)!;
 
 async function mounted(dpr = 1, on = true) {
   vi.resetModules();
   played.length = 0;
   Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
-  window.matchMedia = ((q: string) => ({ get matches() { return q.includes('reduce') && reduced; }, addEventListener: () => {} })) as never; // live, like a real query
+  onReduced = [];
+  window.matchMedia = ((q: string) => ({
+    get matches() { return q.includes('reduce') && reduced; }, // live, like a real query
+    addEventListener: (_: string, f: () => void) => { if (q.includes('reduce')) onReduced.push(f); }
+  })) as never;
   vi.spyOn(document, 'hasFocus').mockImplementation(() => focused);
   Element.prototype.animate = function (this: Element, keys: Keyframe[], opts: KeyframeAnimationOptions) {
     let done = () => {};
@@ -111,7 +118,6 @@ describe('Snip', () => {
     vi.advanceTimersByTime(10 * 60_000);
     pet.petMoment('saved');
     const friend = slot.querySelector('svg.friend') as SVGSVGElement;
-    const lastOf = (el: Element) => played.filter((p) => p.el === el).at(-1)!;
     // from x = 1024, looking left at Snip, to one cell right of it
     expect(walks()).toEqual([['translateX(924px) scaleX(1)', 'translateX(24px) scaleX(1)']]);
     expect(state()).toBe('sleep');
@@ -144,9 +150,80 @@ describe('Snip', () => {
     expect(walks()[1]).toEqual(['translateX(24px) scaleX(-1)', 'translateX(924px) scaleX(-1)']);
   });
 
+  it('a second save while the friend walks in changes nothing: the one visit ends with Snip awake at home', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // glances at whole 20 s from the mount: none during the visit
+    const { pet, slot, svg, state } = await mounted();
+    vi.advanceTimersByTime(10 * 60_000);
+    pet.petMoment('saved');
+    await vi.advanceTimersByTimeAsync(300);
+    pet.petMoment('saved'); // an autosave after a short pause, or Ctrl+S
+    await vi.advanceTimersByTimeAsync(0);
+    const friend = slot.querySelector('svg.friend')!;
+    expect(walks()).toEqual([['translateX(924px) scaleX(1)', 'translateX(24px) scaleX(1)']]); // one walk-in, not cut
+    lastOf(friend).done();
+    await vi.advanceTimersByTimeAsync(500 + 1200 + 700);
+    lastOf(friend).done(); // the friend walks off
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(friend.classList.contains('gone')).toBe(true);
+    expect(state()).toBe('idle');
+    expect(lastOf(svg).keys[0].transform).toBe('translateX(0px) scaleX(1)');
+  });
+
+  it('a nap due while Snip plays a moment at a tab waits until it is home, and the next save wakes it there', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // glances at whole 20 s from the mount: none during the visit
+    const { pet, svg, state } = await mounted();
+    vi.advanceTimersByTime(10 * 60_000 - 1200); // mounted() spent 200 ms: the nap is due in 1 s
+    pet.petMoment('worried', 'a');
+    played.at(-1)!.done(); // arrives at tab a
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(state()).toBe('worried');
+    await vi.advanceTimersByTimeAsync(3000); // the worry is over: Snip walks home
+    expect(walks().at(-1)).toEqual(['translateX(-88px) scaleX(-1)', 'translateX(0px) scaleX(-1)']);
+    played.at(-1)!.done();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(state()).toBe('sleep');
+    expect(lastOf(svg).keys[0].transform).toBe('translateX(0px) scaleX(1)'); // asleep at home
+    pet.petMoment('saved');
+    expect(walks().at(-1)![1]).toBe('translateX(24px) scaleX(1)'); // the friend comes to Snip's home
+  });
+
+  it('after a moment during a nap Snip sleeps again at home, and the next save brings the friend', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // glances at whole 20 s from the mount: none during the visit
+    const { pet, slot, state } = await mounted();
+    vi.advanceTimersByTime(10 * 60_000);
+    pet.petMoment('clap');
+    expect(state()).toBe('clap');
+    await vi.advanceTimersByTimeAsync(1200 + 300); // the clap, then the look over the bar
+    expect(state()).toBe('sleep');
+    pet.petMoment('saved');
+    const friend = slot.querySelector('svg.friend')!;
+    expect(walks()).toEqual([['translateX(924px) scaleX(1)', 'translateX(24px) scaleX(1)']]);
+    lastOf(friend).done();
+    await vi.advanceTimersByTimeAsync(500 + 1200 + 700);
+    lastOf(friend).done(); // the friend walks off
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(state()).toBe('idle');
+    await vi.advanceTimersByTimeAsync(60_000); // ten minutes after that save the next nap starts
+    expect(state()).toBe('sleep');
+  });
+
+  it('a nap due while Snip is away starts when it gets home, with no repeated timer', async () => {
+    const { pet, state } = await mounted();
+    focused = false; // the walk stalls and no glance is due: only a nap check could keep a timer
+    pet.petMoment('clap', 'a');
+    vi.advanceTimersByTime(11 * 60_000);
+    expect(state()).toBe('walk');
+    expect(vi.getTimerCount()).toBe(0);
+    played.at(-1)!.done(); // arrives at tab a
+    await vi.advanceTimersByTimeAsync(1200);
+    played.at(-1)!.done(); // home again
+    await vi.advanceTimersByTimeAsync(300);
+    expect(state()).toBe('sleep');
+  });
+
   it('idle at home it glances right now and then, at irregular times, and looks back', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // before the mount, which times the first glance
     const { svg } = await mounted();
-    vi.spyOn(Math, 'random').mockReturnValue(0);
     const poses = () => played.filter((p) => p.el === svg).map((p) => p.keys[0].transform);
     await vi.advanceTimersByTimeAsync(45_000); // the first glance comes within 45 s
     expect(poses()).toContain('translateX(0px) scaleX(-1)');
@@ -155,6 +232,7 @@ describe('Snip', () => {
   });
 
   it('other moments do not keep it awake, and asleep it does not restart its nap', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // no glance just before the nap, whose turn back would count as played
     const { pet, state } = await mounted();
     vi.advanceTimersByTime(9 * 60_000);
     pet.petMoment('clap');
@@ -200,6 +278,26 @@ describe('Snip', () => {
     expect(played).toHaveLength(0);
   });
 
+  it('reduced motion switched while idle stops and starts the breathing', async () => {
+    const { svg, state } = await mounted();
+    const { drawPet } = await import('./petSprite');
+    const gone = svg.cloneNode() as SVGSVGElement;
+    gone.classList.add('gone'); // the friend between two visits
+    drawPet(gone, { walk: { ms: 360, runs: Infinity } } as never)('walk');
+    const breath = svg.children[0];
+    const cancel = vi.fn();
+    breath.getAnimations = () => [{ cancel }] as never;
+    const n = played.length;
+    reduced = true;
+    onReduced.forEach((f) => f());
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(played).toHaveLength(n); // still: the first frame, nothing new plays
+    expect(state()).toBe('idle');
+    reduced = false;
+    onReduced.forEach((f) => f());
+    expect(played.slice(n).map((p) => [p.el, p.opts.iterations])).toEqual([[breath, Infinity]]); // Snip, not the hidden friend
+  });
+
   it('walks to the tab of a moment, plays it there, and walks back', async () => {
     const { pet, state } = await mounted();
     pet.petMoment('clap', 'a');
@@ -222,6 +320,27 @@ describe('Snip', () => {
     played.at(-1)!.done();
     await vi.advanceTimersByTimeAsync(0);
     expect(state()).toBe('idle');
+  });
+
+  it('at an odd half cell Snip stops left of the close button', async () => {
+    vi.spyOn(tabs.a, 'getBoundingClientRect').mockReturnValue(box(0, 59)); // the button's box starts 26 px from the right, at 33
+    const { pet } = await mounted();
+    pet.petMoment('clap', 'a');
+    // 44.5 cells away: Snip's right edge, 11 px right of its middle, ends at 32 and not at 34
+    expect(walks()).toEqual([['translateX(0px) scaleX(1)', 'translateX(-90px) scaleX(1)']]);
+  });
+
+  it('no glance while the friend visits', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // a glance every 20 s from the mount: one is due at 620 s
+    const { pet, slot, svg, state } = await mounted();
+    await vi.advanceTimersByTimeAsync(618_000 - 200); // mounted() spent 200 ms
+    pet.petMoment('saved');
+    const friend = slot.querySelector('svg.friend')!;
+    lastOf(friend).done();
+    await vi.advanceTimersByTimeAsync(500 + 1200 + 1350); // tapped, clapped: idle, facing the friend, who walks off
+    expect(state()).toBe('idle');
+    expect(friend.classList.contains('gone')).toBe(false);
+    expect(lastOf(svg).keys[0].transform).toBe('translateX(0px) scaleX(-1)'); // a glance would have turned it back
   });
 
   it('blur pauses only what runs and focus plays only what it paused, so a finished walk stays put', async () => {

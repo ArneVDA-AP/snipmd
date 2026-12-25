@@ -1,10 +1,10 @@
 // External changes (SPEC §6.1): notes edited outside SnipMD are reloaded in place, or put in conflict.
-// This module owns the conflict state of a tab and its bar; saving asks it through resolveConflict
+// This module decides when a tab is in conflict (the flag is in diskState.ts) and owns its bars; saving asks it through resolveConflict
 // and handleRefusedWrite. Bar actions hold only the tab id and look the tab up when they run.
 import type { DiskStamp, Expected, TabState } from './types';
 import { readNote, statNote } from './ipc';
 import { getTabs, loadText, markDirty, markSaved, openCopy, openTab } from './tabs';
-import { inConflict, isWriting, setConflict, writeGeneration } from './diskState';
+import { inConflict, isWriting, setClosedConflict, setConflict, writeGeneration } from './diskState';
 import { clearInfo, showError, showInfo } from './infobar';
 
 const WATCH_MS = 2000;
@@ -110,8 +110,10 @@ async function outside(tab: TabState, stamp: DiskStamp | null): Promise<void> {
 
 /** Saving calls this when Rust refused a write because the file changed or went away meanwhile. */
 export function handleRefusedWrite(id: string, stamp: DiskStamp | null): void {
+  if (inConflict(id)) return;
   const tab = openTab(id);
-  if (tab?.filePath && !inConflict(id)) void outside(tab, stamp).catch(() => {});
+  if (!tab) setClosedConflict(id);
+  else if (tab.filePath) void outside(tab, stamp).catch(() => {});
 }
 
 async function checkTab(tab: TabState): Promise<void> {

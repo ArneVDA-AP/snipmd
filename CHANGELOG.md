@@ -2,6 +2,47 @@
 
 All notable changes to SnipMD. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-26
+
+Everything new since 1.0.0. The pre-releases below were steps on the way for the Windows and Mac tests.
+
+### Added
+- Command menu (`Ctrl+Shift+P`, `⇧⌘P` on macOS): every command and six toggles, kept in the session: line breaks in read mode and spell check (off), clickable tasks in read mode, a Copy button on code blocks, a match count in find and Show Snip (on).
+- Syntax highlighting of fenced code in writing and reading for JavaScript, TypeScript, JSON, CSS, HTML, Python, Rust, SQL, shell and YAML; each language loads the first time a block names it.
+- Moving tabs: drag a tab, or `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown`; the order is kept in the session.
+- Snip, a small pixel crab right of the `+` button. It walks to the tab where something happens and reacts there: it claps when a screenshot lands, is relieved when a closed tab comes back and looks worried when a note changed outside SnipMD. It naps when nothing is saved for a while, and the next save brings a friend who wakes it; a note reloaded after a change made elsewhere no longer counts as a save. With reduced motion it stays where it is. Switch it off with Show Snip in the command menu.
+- Spell check is a toggle in the command menu, off by default; it used to be always on. On Windows it knows English only, and it underlined almost every word of a note in another language.
+
+### Changed
+- Lists and quotes follow the Markdown structure: Enter on an empty item or quote line ends the block, Tab nests an item to the width of its marker, ordered lists stay numbered after any edit, and Backspace leaves an empty item in two presses.
+- The first-save bar says why Save is off: the name is taken, holds a folder (use Other folder…), or has a character a file name cannot hold.
+- `Untitled-N` takes the lowest number no open or closed tab uses.
+- A note reloaded from disk shows its new text in read mode too.
+- With spell check on, fenced code has no spelling squiggles. Code in a block without highlighting has the text colour while writing, as in read mode.
+- In find, the matches are counted when typing pauses, so typing in a large note with the panel open stays fast.
+- The macOS `.dmg` without a Developer ID signature is named `*.preview.dmg`.
+
+### Fixed
+- *Save again* on a note whose file was deleted could write over a newer note saved at the same path meanwhile. It now recreates the file only while nothing is there; otherwise the tab asks, as for any change made elsewhere. A note can no longer be saved to a path that is open in another tab.
+- Read mode showed a bullet as well as the checkbox of a task.
+- A note opened twice, by a path with `.` or `..` in it or by two quick opens of the same file, now opens one tab.
+- On macOS, Escape did not close the find panel after a click on one of its buttons, and the find and file-name fields autocorrected and capitalized.
+- A tab opened while SnipMD was still restoring the session disappeared, with what was typed in it. It now stays and keeps the focus.
+- A session with two tabs on one file came back with both, and each could write over the other. It now opens one tab, and unsaved text of the other that differs opens as a read-only copy.
+- A first start with a file that could not be read showed a window without a tab. It now opens an empty one next to the error.
+- Holding `Ctrl+Backspace`, `Ctrl+Delete` or `Ctrl` with the left or right arrow now repeats in the text fields too (find, file name, command menu).
+- After a note was saved to the root of a drive, the next first save refused every name until another folder was picked.
+- The warning that a closed note has changes that are not on disk now goes away once a later write succeeds, and a save to a path that another tab is saving to gives that reason.
+- Read mode left out an image that was still being looked up when you switched to it.
+- A first save and Save As also update image links written as `![a](<...>)` and reference definitions (`[x]: ...`), in the same undo step.
+- On Windows an image folder is never copied or moved into itself when the two paths differ only in letter case.
+- A pasted or dropped image lands where the paste or drop was, also when you type on while it is being saved. Images dropped while no note is open give an error in place of nothing.
+- A closed note that could not be saved, because its file was changed or removed elsewhere, is not tried again at every switch of windows; it waits until you restore it.
+- The find panel keeps its match count after a switch to another tab and back, and its fields stay free of autofill and spell check.
+- A checkbox, button or other form control that a note brings as HTML is shown disabled in read mode. A checkbox looked live and changed nothing in the note.
+- A note on a network share opens when its path has `..` right after the share name.
+- Since the pre-releases, Snip goes back to its nap after a reaction, so the next save still brings its friend. It stops clear of a tab's close button at every tab width, no longer glances away while its friend visits, follows the reduced motion setting at once, and no longer checks every second while it is away.
+
 ## [1.1.0-4] - 2026-10-27
 
 A pre-release for the Windows test of Snip's new moves.
@@ -78,6 +119,7 @@ The first full release. It replaces the 0.1.0 prototype; open tabs and untitled 
 ## [0.1.0] - 2026-10-17
 Prototype.
 
+[1.1.0]: https://github.com/ArneVDA-AP/snipmd/compare/v1.0.0...v1.1.0
 [1.1.0-4]: https://github.com/ArneVDA-AP/snipmd/compare/v1.1.0-3...v1.1.0-4
 [1.1.0-3]: https://github.com/ArneVDA-AP/snipmd/compare/v1.1.0-2...v1.1.0-3
 [1.1.0-2]: https://github.com/ArneVDA-AP/snipmd/compare/v1.1.0-1...v1.1.0-2

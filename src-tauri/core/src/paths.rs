@@ -51,15 +51,18 @@ enum Walk {
 }
 
 /// The one lexical walk over path components (either separator): drops `.` and empty parts,
-/// applies `..`, refuses components Windows would trim. `..` above the start is clamped for
-/// absolute paths (`clamp`) and an escape for links.
-fn components(rest: &str, clamp: bool) -> Result<Vec<&str>, Walk> {
+/// applies `..`, refuses components Windows would trim. In an absolute path `..` never removes the
+/// first `root` components (the server and share of a UNC path); in a link (no `root`), `..` above
+/// the start is an escape.
+fn components(rest: &str, root: Option<usize>) -> Result<Vec<&str>, Walk> {
     let mut comps = Vec::new();
     for part in rest.split(['/', '\\']) {
         match part {
             "" | "." => {}
             ".." => {
-                if comps.pop().is_none() && !clamp {
+                if comps.len() > root.unwrap_or(0) {
+                    comps.pop();
+                } else if root.is_none() {
                     return Err(Walk::Escapes);
                 }
             }
@@ -91,7 +94,7 @@ pub fn resolve_image(note_dir: &Path, link: &str) -> Result<PathBuf, PathError> 
     if dec.contains(':') {
         return Err(PathError::Forbidden(link.to_string()));
     }
-    let comps = match components(&dec, false) {
+    let comps = match components(&dec, None) {
         Ok(c) => c,
         Err(Walk::Escapes) => return Err(PathError::Escapes(link.to_string())),
         Err(Walk::Trimmed) => return Err(PathError::Forbidden(link.to_string())),
@@ -176,7 +179,9 @@ fn normalize(p: &Path) -> Option<String> {
     } else {
         return None;
     };
-    let comps = components(rest, true).ok()?;
+    // As in Windows and `normPath` (src/paths.ts): `//server/share` is a root, like a drive.
+    let root = if prefix == "//" { 2 } else { 0 };
+    let comps = components(rest, Some(root)).ok()?;
     let sep = if prefix.ends_with('/') { "" } else { "/" };
     Some(format!("{prefix}{sep}{}", comps.join("/")))
 }

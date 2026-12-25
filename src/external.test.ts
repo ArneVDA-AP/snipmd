@@ -289,7 +289,7 @@ describe('checkTabs', () => {
     expect(inConflict('a')).toBe(false);
   });
 
-  it('a refused write for a tab already in conflict, or a closed one, raises nothing more', async () => {
+  it('a refused write for a tab already in conflict, or a closed one, raises no bar', async () => {
     addTab('a', true);
     handleRefusedWrite('a', S2);
     await flush();
@@ -303,7 +303,7 @@ describe('checkTabs', () => {
     handleRefusedWrite('a', null);
     await flush();
     expect(m.showInfo).toHaveBeenCalledTimes(1);
-    expect(inConflict('a')).toBe(false);
+    expect(inConflict('a')).toBe(true); // so the same write is not sent again
   });
 
   it('a write Rust refused puts a dirty tab in conflict', async () => {

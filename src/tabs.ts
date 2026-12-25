@@ -49,6 +49,8 @@ export function initTabs(p: Panes, t: Titlebar, onEdit: (id: string) => void): v
   panes = p;
   titlebar = t;
   editListener = onEdit;
+  tabs = [];
+  activeId = '';
   initRegistry({ filePathOf: (id) => getTab(id)?.filePath ?? null, onChange: onDocChange });
 }
 
@@ -134,9 +136,24 @@ function pruneClosed(now: number): void {
   tabs = tabs.filter((t) => !gone.has(t));
 }
 
+/**
+ * Per tab: the path its running first save or Save As writes to. The tab holds that path from the
+ * save's check until the save ends, failed or not, so an open or another save meanwhile finds it.
+ */
+const held = new Map<string, string>();
+
+/** Holds `path` for tab `id` while its save runs; without a path, lets it go. */
+export function holdPath(id: string, path?: string): void {
+  if (path) held.set(id, path);
+  else held.delete(id);
+}
+
+/** The tab whose running save holds `path`, open or closed. */
+export const heldBy = (path: string): string | undefined => [...held].find(([, p]) => samePath(p, path))?.[0];
+
 /** The open tab, or else the most recently closed one, of the note at `path`. */
 const byPath = (path: string, open: boolean): TabState | undefined =>
-  (open ? getTabs() : closedTabs()).find((t) => t.filePath !== null && samePath(t.filePath, path));
+  (open ? getTabs() : closedTabs()).find((t) => [t.filePath, held.get(t.id)].some((p) => p && samePath(p, path)));
 
 /** The open tab of the note at `path`: one tab per note (SPEC §6.4). */
 export const openTabAt = (path: string): TabState | undefined => byPath(path, true);
@@ -175,6 +192,10 @@ export function snapshot(): SessionFile {
   return { version: 3, activeTabId: activeId, lastFolder, tabs: copies, closedTabs: closed, settings: settingsSnapshot() };
 }
 
+/**
+ * Puts the session's tabs in place. The keys work before that, so a tab the user made meanwhile stays,
+ * after the restored ones, and stays the active one.
+ */
 export async function restore(s: SessionFile): Promise<void> {
   const reads = await Promise.allSettled(
     s.tabs.map((t) => (diskIsSource(t) ? readNote(t.filePath!) : null))
@@ -197,11 +218,31 @@ export async function restore(s: SessionFile): Promise<void> {
   // copy gets a new id, so its text is kept and dropping it never touches the open tab.
   const ids = new Set(kept.map((t) => t.id));
   const closed = s.closedTabs.map((c) => ({ ...c.tab, id: ids.has(c.tab.id) ? crypto.randomUUID() : c.tab.id, closedAt: c.closedAt }));
-  tabs = [...kept, ...closed];
+  const early = tabs;
+  // A tab the user made meanwhile keeps the focus.
+  const shown = openTab(activeId);
+  let active = shown?.id ?? s.activeTabId;
+  const open: TabState[] = [];
+  for (const t of [...kept, ...early]) {
+    // One tab per note (SPEC §6.4): the first on a path stays, unsaved text of another stays in a read copy.
+    const at = open.findIndex((o) => o.filePath && t.filePath && samePath(o.filePath, t.filePath));
+    if (at === -1) {
+      open.push(t);
+      continue;
+    }
+    const text = textOf(t);
+    dropState(t.id);
+    if (active === t.id) active = open[at].id;
+    if (t.dirty && text !== textOf(open[at])) open.splice(at + 1, 0, newTab(`${t.title} (closed)`, null, text, { mode: 'read' }));
+  }
+  tabs = [...open, ...closed];
+  // An early Untitled-N was numbered before the session's own were known.
+  for (const t of early) if (!t.filePath && tabs.some((o) => o !== t && o.title === t.title)) t.title = untitledTitle();
   lastFolder = s.lastFolder;
   pruneClosed(Date.now());
-  if (kept.length === 0) return newUntitled();
-  await activate(s.activeTabId);
+  if (open.length === 0) return newUntitled();
+  if (shown && active === shown.id) return changed();
+  await activate(active);
 }
 
 /**
@@ -297,6 +338,20 @@ async function renderPane(tab: TabState, focus: boolean): Promise<void> {
   });
 }
 
+const newTab = (title: string, filePath: string | null, content: string, extra?: Partial<TabState>): TabState => ({
+  id: crypto.randomUUID(),
+  title,
+  filePath,
+  content,
+  dirty: false,
+  mode: 'edit',
+  cursor: 0,
+  scrollTop: 0,
+  disk: null,
+  format: null,
+  ...extra
+});
+
 async function addTab(
   title: string,
   filePath: string | null,
@@ -304,19 +359,7 @@ async function addTab(
   extra?: Partial<TabState>,
   after?: string
 ): Promise<void> {
-  const tab: TabState = {
-    id: crypto.randomUUID(),
-    title,
-    filePath,
-    content,
-    dirty: false,
-    mode: 'edit',
-    cursor: 0,
-    scrollTop: 0,
-    disk: null,
-    format: null,
-    ...extra
-  };
+  const tab = newTab(title, filePath, content, extra);
   const at = after ? tabs.findIndex((t) => t.id === after) : -1;
   if (at === -1) tabs.push(tab);
   else tabs.splice(at + 1, 0, tab);
@@ -342,8 +385,28 @@ export function openCopy(title: string, text: string, after?: string): Promise<v
   return addTab(title, null, text, { mode: 'read' }, after);
 }
 
-export async function openPath(path: string): Promise<void> {
+/**
+ * Opens still reading their file, by path: a second open of the same note waits for the first and
+ * shows its tab. A failed first open is not tried again: its error is already on screen.
+ */
+const opening = new Map<string, Promise<void>>();
+
+export function openPath(path: string): Promise<void> {
   const norm = normPath(path);
+  const key = norm.toLowerCase(); // samePath's comparison
+  const running = opening.get(key);
+  if (running) {
+    return running.then(() => {
+      const tab = byPath(norm, true);
+      if (tab) return activate(tab.id);
+    });
+  }
+  const p = openNote(norm).finally(() => opening.delete(key));
+  opening.set(key, p);
+  return p;
+}
+
+async function openNote(norm: string): Promise<void> {
   const existing = byPath(norm, true);
   if (existing) return activate(existing.id);
   // A closed note comes back as itself: same id (its writes still match) and its unsaved edits.
@@ -351,6 +414,8 @@ export async function openPath(path: string): Promise<void> {
   if (closed) return void (await reopenClosed(closed.id));
   try {
     const note = await readNote(norm);
+    const saved = byPath(norm, true); // a first save or Save As took the path during the read
+    if (saved) return activate(saved.id);
     await addTab(basename(norm), norm, note.text, { disk: note.stamp, format: note.format });
   } catch (err) {
     showError(`open ${basename(norm)}`, err);
@@ -511,6 +576,5 @@ export function markSaved(id: string, written: { text: string; stamp: DiskStamp;
   }
   tab.disk = written.stamp;
   if (textOf(tab) === written.text) tab.dirty = false;
-  petMoment('saved');
   changed({ immediate: true }); // SPEC §7: the session is written right after a save
 }
