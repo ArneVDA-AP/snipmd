@@ -181,6 +181,40 @@ describe('Snip', () => {
     expect(walks().at(-1)![1]).toBe('translateX(24px) scaleX(1)'); // the friend comes to Snip's home
   });
 
+  it('after a moment during a nap Snip sleeps again at home, and the next save brings the friend', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // glances at whole 20 s from the mount: none during the visit
+    const { pet, slot, state } = await mounted();
+    vi.advanceTimersByTime(10 * 60_000);
+    pet.petMoment('clap');
+    expect(state()).toBe('clap');
+    await vi.advanceTimersByTimeAsync(1200 + 300); // the clap, then the look over the bar
+    expect(state()).toBe('sleep');
+    pet.petMoment('saved');
+    const friend = slot.querySelector('svg.friend')!;
+    expect(walks()).toEqual([['translateX(924px) scaleX(1)', 'translateX(24px) scaleX(1)']]);
+    lastOf(friend).done();
+    await vi.advanceTimersByTimeAsync(500 + 1200 + 700);
+    lastOf(friend).done(); // the friend walks off
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(state()).toBe('idle');
+    await vi.advanceTimersByTimeAsync(60_000); // ten minutes after that save the next nap starts
+    expect(state()).toBe('sleep');
+  });
+
+  it('a nap due while Snip is away starts when it gets home, with no repeated timer', async () => {
+    const { pet, state } = await mounted();
+    focused = false; // the walk stalls and no glance is due: only a nap check could keep a timer
+    pet.petMoment('clap', 'a');
+    vi.advanceTimersByTime(11 * 60_000);
+    expect(state()).toBe('walk');
+    expect(vi.getTimerCount()).toBe(0);
+    played.at(-1)!.done(); // arrives at tab a
+    await vi.advanceTimersByTimeAsync(1200);
+    played.at(-1)!.done(); // home again
+    await vi.advanceTimersByTimeAsync(300);
+    expect(state()).toBe('sleep');
+  });
+
   it('idle at home it glances right now and then, at irregular times, and looks back', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0); // before the mount, which times the first glance
     const { svg } = await mounted();
@@ -192,6 +226,7 @@ describe('Snip', () => {
   });
 
   it('other moments do not keep it awake, and asleep it does not restart its nap', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // no glance just before the nap, whose turn back would count as played
     const { pet, state } = await mounted();
     vi.advanceTimersByTime(9 * 60_000);
     pet.petMoment('clap');

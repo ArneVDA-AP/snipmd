@@ -52,6 +52,7 @@ let play: ((state: State) => void) | null = null;
 let draw: typeof import('./petSprite').drawPet | undefined;
 let backTimer: ReturnType<typeof setTimeout> | undefined;
 let lastSave = 0;
+let napTimer: ReturnType<typeof setTimeout> | undefined;
 let tabEl: (id: string) => HTMLElement | undefined;
 let glanceTimer: ReturnType<typeof setTimeout> | undefined;
 let snip: Crab;
@@ -90,13 +91,14 @@ const still = () => (reducedMotion ??= matchMedia('(prefers-reduced-motion: redu
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /**
- * One timer for the nap; a save only notes the time, so a save every second costs no timer. A visit
- * under way plays out first: idle is only shown at home, so Snip naps there once it is idle.
+ * One timer until the nap is due; a save only notes the time, so a save every second costs no timer. A visit
+ * under way plays out first: once Snip is idle at home it checks again, and a nap that is due starts there.
  */
 function napCheck(): void {
+  clearTimeout(napTimer);
   const left = lastSave + SLEEP_MS - Date.now();
-  if (left <= 0 && state === 'idle') show('sleep');
-  setTimeout(napCheck, left > 0 ? left : state === 'sleep' ? SLEEP_MS : 1000);
+  if (left > 0) napTimer = setTimeout(napCheck, left);
+  else if (state === 'idle') show('sleep');
 }
 
 /** Fills the tab bar's slot with Snip, idle, and shows it or not. `tab` finds a tab's element in the bar. */
@@ -236,11 +238,13 @@ async function visitTab(moment: Exclude<Moment, 'saved'>, tab: string | undefine
   }, ms * runs);
 }
 
-/** Home, idle, Snip looks over the bar a moment before it turns round. */
+/** Home, idle, Snip looks over the bar a moment before it turns round, and naps when that is due. */
 async function settle(me: number): Promise<void> {
   show('idle');
   await wait(LOOK_MS);
-  if (me === visit) turn(snip, 1);
+  if (me !== visit) return;
+  turn(snip, 1);
+  napCheck();
 }
 
 /** The friend, drawn on first use in the claw and body colours swapped. None before the sprites load. */
@@ -265,7 +269,10 @@ async function wakeUp(): Promise<void> {
   const me = ++visit;
   clearTimeout(backTimer);
   const f = slot.hidden || still() ? undefined : theFriend();
-  if (!f) return show('idle');
+  if (!f) {
+    show('idle');
+    return napCheck();
+  }
   const cell = cellPx();
   const away = Math.ceil((window.innerWidth - slot.getBoundingClientRect().left) / cell) * cell;
   place(f, away, 1);
