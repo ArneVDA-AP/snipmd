@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // jsdom has neither media queries nor Web Animations: record what Snip asks for.
 const played: { el: Element; keys: Keyframe[]; opts: KeyframeAnimationOptions; paused: boolean; done: () => void; cut: () => void }[] = [];
 let reduced = false;
+/** Who listens to the reduced motion query. */
+let onReduced: (() => void)[] = [];
 let focused = true;
 /** How far, in time, a cut animation got. */
 let progress = 0.5;
@@ -25,7 +27,11 @@ async function mounted(dpr = 1, on = true) {
   vi.resetModules();
   played.length = 0;
   Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
-  window.matchMedia = ((q: string) => ({ get matches() { return q.includes('reduce') && reduced; }, addEventListener: () => {} })) as never; // live, like a real query
+  onReduced = [];
+  window.matchMedia = ((q: string) => ({
+    get matches() { return q.includes('reduce') && reduced; }, // live, like a real query
+    addEventListener: (_: string, f: () => void) => { if (q.includes('reduce')) onReduced.push(f); }
+  })) as never;
   vi.spyOn(document, 'hasFocus').mockImplementation(() => focused);
   Element.prototype.animate = function (this: Element, keys: Keyframe[], opts: KeyframeAnimationOptions) {
     let done = () => {};
@@ -270,6 +276,26 @@ describe('Snip', () => {
     pet.petMoment('clap');
     expect(state()).toBe('clap');
     expect(played).toHaveLength(0);
+  });
+
+  it('reduced motion switched while idle stops and starts the breathing', async () => {
+    const { svg, state } = await mounted();
+    const { drawPet } = await import('./petSprite');
+    const gone = svg.cloneNode() as SVGSVGElement;
+    gone.classList.add('gone'); // the friend between two visits
+    drawPet(gone, { walk: { ms: 360, runs: Infinity } } as never)('walk');
+    const breath = svg.children[0];
+    const cancel = vi.fn();
+    breath.getAnimations = () => [{ cancel }] as never;
+    const n = played.length;
+    reduced = true;
+    onReduced.forEach((f) => f());
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(played).toHaveLength(n); // still: the first frame, nothing new plays
+    expect(state()).toBe('idle');
+    reduced = false;
+    onReduced.forEach((f) => f());
+    expect(played.slice(n).map((p) => [p.el, p.opts.iterations])).toEqual([[breath, Infinity]]); // Snip, not the hidden friend
   });
 
   it('walks to the tab of a moment, plays it there, and walks back', async () => {
