@@ -1,12 +1,11 @@
+mod common;
+
+use common::TempDir;
 use snipmd_core::atomic::atomic_write;
 use std::fs;
-use std::path::PathBuf;
 
-fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("snipmd-atomic-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).unwrap();
-    d
+fn dir(name: &str) -> TempDir {
+    TempDir::new(&format!("atomic-{name}"))
 }
 
 #[test]
