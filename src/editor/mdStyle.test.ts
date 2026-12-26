@@ -1,13 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { markdown } from '@codemirror/lang-markdown';
-import { ensureSyntaxTree } from '@codemirror/language';
 import { markdownLines } from './mdStyle';
 
 function classesOf(doc: string): string[] {
   const state = EditorState.create({ doc, extensions: [markdown(), markdownLines] });
-  ensureSyntaxTree(state, state.doc.length, 1000);
   const view = new EditorView({ state, parent: document.body });
   const out = [...view.contentDOM.querySelectorAll('.cm-line')].map((l) =>
     [...l.classList].filter((c) => c.startsWith('md-')).join(' ')
@@ -15,6 +13,10 @@ function classesOf(doc: string): string[] {
   view.destroy();
   return out;
 }
+
+// CodeMirror gives up on a parse after 20 ms; with a clock that stands still, a slow machine gets a full tree too.
+beforeEach(() => void vi.spyOn(Date, 'now').mockReturnValue(Date.now()));
+afterEach(() => vi.restoreAllMocks());
 
 describe('markdown line styling', () => {
   it('marks fenced code lines with first and last, and nothing around them', () => {
@@ -30,7 +32,6 @@ describe('markdown line styling', () => {
 
   it('turns spellcheck off on code lines only, the fence and its language name included', () => {
     const state = EditorState.create({ doc: 'prose\n```js\nconst x = 1;\n```', extensions: [markdown(), markdownLines] });
-    ensureSyntaxTree(state, state.doc.length, 1000);
     const view = new EditorView({ state, parent: document.body });
     const checks = [...view.contentDOM.querySelectorAll('.cm-line')].map((l) => l.getAttribute('spellcheck'));
     view.destroy();
