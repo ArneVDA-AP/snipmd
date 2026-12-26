@@ -6,11 +6,16 @@ import { showError } from './infobar';
 import { activate, getActiveTab, getTab, openPaths } from './tabs';
 import { holdPlace, placeImages } from './editor/paste';
 import { filePathFor, getView, trackImageSave } from './editor/registry';
+import { IS_MAC } from './platform';
 
-/** Editor position under the drop point (physical pixels), or undefined to use the cursor. */
+/**
+ * Editor position under the drop point, or undefined to use the cursor. Tauri calls the point physical
+ * everywhere, but on macOS wry passes on AppKit's points, which are CSS pixels already. If wry or Tauri
+ * starts to scale it there (the drop then lands too low on a Retina screen), divide on macOS too.
+ */
 function dropPosition(tabId: string, d: DroppedFiles): number | undefined {
   if (getTab(tabId)?.mode === 'read') return undefined;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = IS_MAC ? 1 : window.devicePixelRatio || 1;
   return getView()?.posAtCoords({ x: d.x / dpr, y: d.y / dpr }) ?? undefined;
 }
 
