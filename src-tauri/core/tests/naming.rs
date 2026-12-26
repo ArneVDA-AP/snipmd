@@ -1,14 +1,14 @@
+mod common;
+
 use chrono::NaiveDate;
+use common::TempDir;
 use snipmd_core::atomic::create_unique;
 use snipmd_core::naming::{create_snip, image_ext, snip_name};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("snipmd-naming-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).unwrap();
-    d
+fn dir(name: &str) -> TempDir {
+    TempDir::new(&format!("naming-{name}"))
 }
 
 fn t() -> chrono::NaiveDateTime {
@@ -43,7 +43,8 @@ fn create_snip_writes_new_file_and_never_overwrites() {
 
 #[test]
 fn create_snip_in_missing_folder_errs_and_creates_nothing() {
-    let d = dir("missing").join("nope");
+    let parent = dir("missing");
+    let d = parent.join("nope");
     // The folder's own error, not "no free file name" after 64 tries at the same missing folder.
     assert_eq!(create_snip(&d, "png", b"x").unwrap_err().kind(), std::io::ErrorKind::NotFound);
     assert!(!d.exists());

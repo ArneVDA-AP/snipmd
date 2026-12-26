@@ -1,3 +1,5 @@
+mod common;
+
 use snipmd_core::assets::assets_dir_for;
 use std::path::Path;
 
@@ -9,14 +11,13 @@ fn image_folder_sits_next_to_the_note_under_its_stem() {
 }
 
 mod dirs {
+    use super::common::TempDir;
     use snipmd_core::assets::{copy_dir, move_dir};
     use std::fs;
     use std::io::ErrorKind;
-    use std::path::PathBuf;
 
-    fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("snipmd-assets-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
+    fn dir(name: &str) -> TempDir {
+        let d = TempDir::new(&format!("assets-{name}"));
         fs::create_dir_all(d.join("from/sub")).unwrap();
         fs::write(d.join("from/a.png"), b"A").unwrap();
         fs::write(d.join("from/sub/b.png"), b"B").unwrap();

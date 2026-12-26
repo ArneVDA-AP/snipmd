@@ -1,3 +1,6 @@
+mod common;
+
+use common::TempDir;
 use snipmd_core::cleanup::{clean_scratch, scan_scratch, select_for_cleanup, SCRATCH_GRACE};
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -10,11 +13,8 @@ fn now() -> SystemTime {
     SystemTime::now()
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("snipmd-cleanup-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).unwrap();
-    d
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(&format!("cleanup-{name}"))
 }
 
 fn set_age(p: &Path, age: Duration) {
@@ -196,7 +196,8 @@ fn clean_removes_exactly_the_selected_paths() {
 
 #[test]
 fn missing_scratch_gives_zero_and_creates_nothing() {
-    let root = scratch("missing").join("nope");
+    let parent = scratch("missing");
+    let root = parent.join("nope");
     assert!(scan_scratch(&root).unwrap().is_empty());
     assert_eq!(clean_scratch(&root, &live(&[]), now(), SCRATCH_GRACE), 0);
     assert!(!root.exists());
