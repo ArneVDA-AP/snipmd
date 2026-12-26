@@ -22,22 +22,25 @@ interface Place {
 }
 
 const hold = StateEffect.define<Place>();
-/** The images of this place are in the text, or will not come. */
-const letGo = StateEffect.define<number>();
+/** The images of this place are in the text, or will not come. `end`: where they end, once below its line. */
+const letGo = StateEffect.define<{ id: number; end?: number }>();
 
 /** The places held in a document, moved along with every edit until their images land. */
 const places = StateField.define<readonly Place[]>({
   create: () => [],
   update(held, tr) {
     const gone = tr.effects.find((e) => e.is(letGo))?.value;
-    if (held.length > 0 && (tr.docChanged || !tr.newSelection.eq(tr.startState.selection))) {
+    if (tr.docChanged || !tr.newSelection.eq(tr.startState.selection)) {
       held = held.map((p) => {
-        // Text typed at a place goes after it. Images landing there keep the order they were pasted in.
-        const after = gone !== undefined && gone < p.id;
-        return { ...p, pos: tr.changes.mapPos(p.pos, after ? 1 : -1), moved: p.moved || !after };
+        // Text typed at a place goes after it. Images keep the order they were pasted in: once one lands
+        // below this place's line, a later place on that line goes on from the end of that image.
+        const after = !!gone && gone.id < p.id;
+        const { to } = tr.startState.doc.lineAt(p.pos);
+        const pos = (after && tr.changes.touchesRange(to) && gone.end) || tr.changes.mapPos(p.pos, after ? 1 : -1);
+        return { ...p, pos, moved: p.moved || !after };
       });
     }
-    if (gone !== undefined) held = held.filter((p) => p.id !== gone);
+    if (gone) held = held.filter((p) => p.id !== gone.id);
     for (const e of tr.effects) if (e.is(hold)) held = [...held, e.value];
     return held;
   }
@@ -66,22 +69,22 @@ function insertLinks(tabId: string, links: string[], id: number): void {
   const { doc, selection } = state;
   const line = doc.lineAt(place.pos);
   const block = links.map((l) => `![snip](${l})`).join('\n');
-  const effects = letGo.of(id);
   if (place.emptyLine && line.length > 0 && place.pos === line.from) {
     const changes = state.changes({ from: place.pos, insert: `${block}\n` });
-    applyToTab(tabId, { changes, selection: selection.map(changes, 1), effects });
+    applyToTab(tabId, { changes, selection: selection.map(changes, 1), effects: letGo.of({ id }) });
     return;
   }
-  const from = line.length === 0 ? line.from : line.to;
+  const from = line.to;
   let insert = line.length === 0 ? block : `\n${block}`;
+  const end = from + insert.length;
+  const effects = letGo.of({ id, end });
   if (place.moved && doc.lineAt(selection.main.head).from !== line.from) {
     applyToTab(tabId, { changes: { from, insert }, effects }); // the user went on elsewhere: the cursor stays there
     return;
   }
-  const end = from + insert.length;
   // The cursor goes to an empty line below the images (SPEC §2): the next line when it is empty,
   // otherwise a new one, so typing never joins the text that follows.
-  if (line.to >= doc.length || doc.lineAt(line.to + 1).length > 0) insert += '\n';
+  if (from >= doc.length || doc.lineAt(from + 1).length > 0) insert += '\n';
   applyToTab(tabId, { changes: { from, insert }, selection: { anchor: end + 1 }, effects, scrollIntoView: true });
 }
 
@@ -91,7 +94,7 @@ function insertLinks(tabId: string, links: string[], id: number): void {
  * Without images (every save failed) it only lets the place go.
  */
 export function placeImages(tabId: string, images: SavedImage[], place: number): void {
-  if (images.length === 0) return void applyToTab(tabId, { effects: letGo.of(place) });
+  if (images.length === 0) return void applyToTab(tabId, { effects: letGo.of({ id: place }) });
   for (const i of images) primeAssetCache(tabId, i.link, i.absPath);
   insertLinks(tabId, images.map((i) => i.link), place);
   scheduleSessionSave({ immediate: true });
