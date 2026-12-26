@@ -41,6 +41,30 @@ public static class Fg {
 }
 '@
 
+# Progress lines, so that a run that hangs or stops shows where: to the host and, when
+# SNIPMD_MEASURE_LOG is set, to that file as well.
+$script:live = $null
+function Note([string]$text) {
+  $line = '{0:HH:mm:ss.fff} {1}' -f (Get-Date), $text
+  Write-Host $line
+  if ($env:SNIPMD_MEASURE_LOG) { Add-Content -Path $env:SNIPMD_MEASURE_LOG -Value $line -Encoding UTF8 }
+}
+
+# A stop leaves no SnipMD behind. A process that stays keeps the output pipe of this script open,
+# and a caller that reads the pipe then waits for as long as that process lives.
+trap {
+  Note "STOPPED: $_"
+  if ($script:live) {
+    try {
+      if (-not $script:live.HasExited) {
+        Note "SnipMD pid $($script:live.Id) still runs (responding: $($script:live.Responding)); it is killed now"
+        $script:live.Kill()
+      }
+    } catch {}
+  }
+  break
+}
+
 if (-not (Test-Path $Exe)) { throw "No SnipMD exe at $Exe" }
 if (Get-Process snip-md -ErrorAction SilentlyContinue) { throw 'Close SnipMD first: a running instance would take the launches.' }
 
@@ -77,7 +101,8 @@ function Start-Snip([string]$dataDir, [string[]]$files) {
   $psi.UseShellExecute = $false
   $psi.EnvironmentVariables['SNIPMD_TRACE'] = '1'
   $psi.EnvironmentVariables['SNIPMD_DATA_DIR'] = $dataDir
-  return [System.Diagnostics.Process]::Start($psi)
+  $script:live = [System.Diagnostics.Process]::Start($psi)
+  return $script:live
 }
 
 function Wait-Mark([string]$dataDir, [string]$name, [int]$count, [int]$timeoutMs = 15000) {
@@ -90,7 +115,8 @@ function Wait-Mark([string]$dataDir, [string]$name, [int]$count, [int]$timeoutMs
     }
     Start-Sleep -Milliseconds 2
   }
-  throw "No '$name' mark #$count within $timeoutMs ms"
+  $have = if (Test-Path $log) { (Get-Content $log) -join ' | ' } else { 'no perf.log' }
+  throw "No '$name' mark #$count within $timeoutMs ms. perf.log: $have"
 }
 
 function Stop-Snip($proc) {
@@ -138,14 +164,17 @@ $startNote = Join-Path $notes 'start.md'
 $data = Join-Path $root 'start'
 $inside = @(); $outside = @(); $own = @()
 for ($i = 1; $i -le $Runs; $i++) {
+  Note "start $i of ${Runs}: launch"
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $p = Start-Snip $data @($startNote)
   $inside += Wait-Mark $data 'ready' $i
   $outside += $sw.Elapsed.TotalMilliseconds
   $own += $inside[-1] - (Wait-Mark $data 'page' $i)
   Start-Sleep -Milliseconds 500
+  Note "start $i of ${Runs}: ready, closing"
   Stop-Snip $p
 }
+Note 'starts done'
 # Where the time of the last start went, from process start: the page load began (WebView2 is up),
 # its HTML arrived, the script ran, the session was read, the first tab took keys.
 $log = Get-Content (Join-Path $data 'perf.log')
@@ -162,17 +191,22 @@ $results["SnipMD's own start, page to ready (ms, median of all starts)"] = '{0:N
 
 # 2. Paste a 4K screenshot.
 $data = Join-Path $root 'paste'
+Note 'paste: launch'
 $p = Start-Snip $data @()
 $null = Wait-Mark $data 'ready' 1
 $times = @()
 for ($i = 1; $i -le $Pastes; $i++) {
+  Note "paste $i of ${Pastes}: image to the clipboard"
   $bmp = New-Shot $null 3840 2160 $i
   [System.Windows.Forms.Clipboard]::SetImage($bmp)
   $bmp.Dispose()
+  Note "paste $i of ${Pastes}: focus"
   Focus-Snip $p
+  Note "paste $i of ${Pastes}: Ctrl+V"
   $shell.SendKeys('^v')
   $times += Wait-Mark $data 'paste' $i
 }
+Note 'pastes done, closing'
 Stop-Snip $p
 $results['Ctrl+V to 4K screenshot visible (ms, median)'] = Median $times
 
@@ -191,12 +225,16 @@ for ($n = 1; $n -le 5; $n++) {
   $files += $file
 }
 $data = Join-Path $root 'memory'
+Note 'memory: launch with 5 notes'
 $p = Start-Snip $data $files
 $null = Wait-Mark $data 'ready' 1
-for ($n = 1; $n -le 5; $n++) { Start-Sleep -Milliseconds 600; Focus-Snip $p; $shell.SendKeys("^$n") }
+for ($n = 1; $n -le 5; $n++) { Start-Sleep -Milliseconds 600; Note "memory: tab $n"; Focus-Snip $p; $shell.SendKeys("^$n") }
 Start-Sleep -Seconds 3
+Note 'memory: reading the process counters'
 $results['Memory, 5 tabs and 20 images (MB, private working set / private bytes)'] = Tree-Memory $p.Id
+Note 'memory done, closing'
 Stop-Snip $p
+Note 'measurements done'
 
 # 4. Installer.
 $setup = Get-ChildItem (Join-Path (Split-Path $Exe) 'bundle\nsis\*.exe') -ErrorAction SilentlyContinue | Select-Object -First 1
