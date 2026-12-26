@@ -7,9 +7,11 @@ import { imageTarget } from './imageUrl';
 
 /** Every URL of an image or a reference definition that starts with exactly `move.from`, as a change to `move.to`. */
 function prefixChanges(state: EditorState, move: PrefixMove): ChangeSpec[] {
-  const tree = ensureSyntaxTree(state, state.doc.length, 1000);
+  // Without a time limit: the images have been moved or copied by now, and a parse that gives up looks
+  // like a note without links. Those would keep pointing at the old folder, and nobody would know.
+  const tree = ensureSyntaxTree(state, state.doc.length, Infinity)!;
   const changes: ChangeSpec[] = [];
-  tree?.iterate({
+  tree.iterate({
     enter(node) {
       const image = node.name === 'Image';
       if (!image && node.name !== 'LinkReference') return;
