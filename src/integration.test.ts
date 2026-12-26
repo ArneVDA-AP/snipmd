@@ -1,7 +1,7 @@
 // Tabs, the editor registry, paste and saving run for real here; only the Rust side (ipc), the
 // info bar and read mode are stubbed. The module tests stub their neighbours, so this file is where
 // the seams between them are checked.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionFile, TabState } from './types';
 
 vi.mock('./ipc', () => ({
@@ -117,6 +117,8 @@ describe('paste, close and save together', () => {
 });
 
 describe('find in a tab', () => {
+  afterEach(() => vi.unstubAllGlobals()); // also when the test fails halfway
+
   it('keeps its match count when the user goes to another tab and back', async () => {
     vi.stubGlobal('requestIdleCallback', (fn: () => void) => setTimeout(fn, 0));
     vi.stubGlobal('cancelIdleCallback', clearTimeout);
@@ -132,7 +134,6 @@ describe('find in a tab', () => {
     await flush();
     await flush();
     expect(document.querySelector('.cm-search-count')?.textContent).toBe('2 matches');
-    vi.unstubAllGlobals();
   });
 });
 
