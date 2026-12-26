@@ -225,9 +225,11 @@ describe('Snip', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0); // before the mount, which times the first glance
     const { svg } = await mounted();
     const poses = () => played.filter((p) => p.el === svg).map((p) => p.keys[0].transform);
-    await vi.advanceTimersByTimeAsync(45_000); // the first glance comes within 45 s
-    expect(poses()).toContain('translateX(0px) scaleX(-1)');
-    await vi.advanceTimersByTimeAsync(900);
+    await vi.advanceTimersByTimeAsync(20_000 - 200); // the earliest first glance; mounted() spent 200 ms
+    expect(poses()).toEqual(['translateX(0px) scaleX(-1)']);
+    await vi.advanceTimersByTimeAsync(899);
+    expect(poses()).toHaveLength(1); // still looking right
+    await vi.advanceTimersByTimeAsync(1);
     expect(poses().at(-1)).toBe('translateX(0px) scaleX(1)');
   });
 
@@ -322,6 +324,22 @@ describe('Snip', () => {
     expect(state()).toBe('idle');
   });
 
+  it('walks 40 cells per second, but never longer than 1.4 s: a far tab is reached faster, not later', async () => {
+    const { pet, svg } = await mounted();
+    pet.petMoment('clap', 'a');
+    expect(lastOf(svg).keys).toHaveLength(44 + 1); // 44 cells
+    expect(lastOf(svg).opts.duration).toBe(1100);
+    lastOf(svg).done();
+    await vi.advanceTimersByTimeAsync(1200);
+    lastOf(svg).done(); // home again
+    await vi.advanceTimersByTimeAsync(300);
+    vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue(box(-200, 280));
+    vi.spyOn(tabs.a, 'getBoundingClientRect').mockReturnValue(box(-200, 60));
+    pet.petMoment('clap', 'a');
+    expect(lastOf(svg).keys).toHaveLength(144 + 1); // 144 cells: 3.6 s at that speed
+    expect(lastOf(svg).opts.duration).toBe(1400);
+  });
+
   it('at an odd half cell Snip stops left of the close button', async () => {
     vi.spyOn(tabs.a, 'getBoundingClientRect').mockReturnValue(box(0, 59)); // the button's box starts 26 px from the right, at 33
     const { pet } = await mounted();
@@ -410,5 +428,37 @@ describe('Snip', () => {
     expect(slot.hidden).toBe(false);
     pet.showPet(false);
     expect(slot.hidden).toBe(true);
+  });
+
+  it('switched off during a walk it finishes its moment out of sight, and is home and idle when switched on again', async () => {
+    const { pet, svg, state } = await mounted();
+    pet.petMoment('clap', 'a');
+    pet.showPet(false);
+    lastOf(svg).done(); // arrives at tab a
+    await vi.advanceTimersByTimeAsync(1200);
+    lastOf(svg).done(); // home again
+    await vi.advanceTimersByTimeAsync(300);
+    pet.showPet(true);
+    expect(state()).toBe('idle');
+    expect(lastOf(svg).keys.at(-1)!.transform).toBe('translateX(0px) scaleX(1)');
+    pet.petMoment('clap', 'a'); // the next moment starts from there
+    expect(walks().slice(2)).toEqual([['translateX(0px) scaleX(1)', 'translateX(-88px) scaleX(1)']]);
+  });
+
+  it("switched off during the friend's visit, the visit plays out: Snip is awake at home and the friend is gone", async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // glances at whole 20 s from the mount: none during the visit
+    const { pet, slot, svg, state } = await mounted();
+    vi.advanceTimersByTime(10 * 60_000);
+    pet.petMoment('saved');
+    pet.showPet(false);
+    const friend = slot.querySelector('svg.friend')!;
+    lastOf(friend).done();
+    await vi.advanceTimersByTimeAsync(500 + 1200 + 700);
+    lastOf(friend).done(); // the friend walks off
+    await vi.advanceTimersByTimeAsync(700 + 300); // Snip waves back, then looks over the bar
+    pet.showPet(true);
+    expect(friend.classList.contains('gone')).toBe(true);
+    expect(state()).toBe('idle');
+    expect(lastOf(svg).keys[0].transform).toBe('translateX(0px) scaleX(1)');
   });
 });
