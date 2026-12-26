@@ -53,6 +53,10 @@ jobs:
 
       - name: Measure budgets
         continue-on-error: true
+        # Runs 21 and before took under 2 minutes; runs 22 and 23 hung here without output.
+        timeout-minutes: 10
+        env:
+          SNIPMD_MEASURE_LOG: ${{ github.workspace }}\results\windows-ci\measure-progress.log
         shell: powershell
         run: |
           powershell -ExecutionPolicy Bypass -File tools/measure/measure.ps1 -Exe src-tauri/target/release/snip-md.exe -Runs 5 -Pastes 3 2>&1 | Tee-Object results/windows-ci/measure.txt
