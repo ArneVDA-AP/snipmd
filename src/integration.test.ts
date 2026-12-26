@@ -1,7 +1,7 @@
 // Tabs, the editor registry, paste and saving run for real here; only the Rust side (ipc), the
 // info bar and read mode are stubbed. The module tests stub their neighbours, so this file is where
 // the seams between them are checked.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionFile, TabState } from './types';
 
 vi.mock('./ipc', () => ({
@@ -24,7 +24,7 @@ vi.mock('./infobar', () => ({ showError: vi.fn(), showInfo: vi.fn(), clearInfo: 
 vi.mock('./preview/render', () => ({ renderRead: vi.fn(async () => document.createElement('article')) }));
 vi.mock('./firstSaveBar', () => ({ askFirstSave: vi.fn() }));
 
-import { claimNewNote, pickSavePath, promoteUntitled, readNote, saveImage, saveSessionRaw, statNote, writeNote } from './ipc';
+import { claimNewNote, copyAssets, pickSavePath, promoteUntitled, readNote, saveImage, saveSessionRaw, statNote, writeNote } from './ipc';
 import { showError, showInfo } from './infobar';
 import { askFirstSave } from './firstSaveBar';
 import { parseSettings } from './settings';
@@ -113,6 +113,57 @@ describe('paste, close and save together', () => {
     const back = await reopenClosed(id);
     expect(back?.id).toBe(id);
     expect(textOf(back!)).toContain('![snip](untitled.assets/s.png)');
+  });
+});
+
+describe('image links of a note that takes long to parse', () => {
+  const LONG = 'x\n\n'.repeat(3000);
+  const END = LONG.length;
+  let clock: { mockRestore: () => void };
+  beforeEach(() => {
+    let now = Date.now();
+    clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 2000)); // every step of the parse takes 2 s
+  });
+  afterEach(() => clock.mockRestore());
+
+  const firstSave = async (id: string) => {
+    await restore(session([tab({ id, content: `${LONG}![a](untitled.assets/s.png)` })]));
+    vi.mocked(askFirstSave).mockResolvedValue({ folder: 'C:/n', name: 'n.md' });
+    vi.mocked(claimNewNote).mockResolvedValue('C:/n/n.md');
+    expect(await saving.saveTab(id)).toBe(true);
+  };
+  const MOVE = { from: 'untitled.assets/', to: 'n.assets/' };
+
+  it('a first save rewrites them, and the next write puts them in the file', async () => {
+    vi.mocked(promoteUntitled).mockResolvedValueOnce(MOVE);
+    await firstSave('l1');
+    expect(textOf(getTab('l1')!)).toBe(`${LONG}![a](n.assets/s.png)`);
+    await flushDirty();
+    expect(vi.mocked(writeNote).mock.calls.at(-1)!.slice(0, 2)).toEqual(['C:/n/n.md', `${LONG}![a](n.assets/s.png)`]);
+  });
+
+  it('Try again after a failed move rewrites them in the text as it is by then', async () => {
+    vi.mocked(promoteUntitled).mockRejectedValueOnce('locked').mockResolvedValueOnce(MOVE);
+    await firstSave('l2');
+    reg.applyToTab('l2', { changes: { from: END, insert: 'typed ![b](untitled.assets/t.png)\n\n' } });
+    vi.mocked(showError).mock.calls.at(-1)![3]![0].run();
+    await flush();
+    expect(textOf(getTab('l2')!)).toBe(`${LONG}typed ![b](n.assets/t.png)\n\n![a](n.assets/s.png)`);
+  });
+
+  it('Save As gives the new file and the tab the same links, also when the user types during the write', async () => {
+    vi.mocked(readNote).mockResolvedValue(note(`${LONG}![a](n.assets/s.png)`));
+    await restore(session([tab({ id: 'l3', title: 'n.md', filePath: 'C:/n/n.md' })]));
+    vi.mocked(pickSavePath).mockResolvedValue('C:/n/m.md');
+    vi.mocked(copyAssets).mockResolvedValueOnce({ from: 'n.assets/', to: 'm.assets/' });
+    vi.mocked(writeNote).mockImplementationOnce(async (_p, text) => {
+      reg.applyToTab('l3', { changes: { from: END, insert: 'typed ' } });
+      return { written: { mtimeMs: 2, size: text.length } };
+    });
+    expect(await saving.saveAs('l3')).toBe(true);
+    expect.soft(vi.mocked(writeNote).mock.calls[0].slice(0, 2)).toEqual(['C:/n/m.md', `${LONG}![a](m.assets/s.png)`]);
+    expect.soft(textOf(getTab('l3')!)).toBe(`${LONG}typed ![a](m.assets/s.png)`);
+    expect.soft(getTab('l3')!.dirty).toBe(true); // what was typed is still to be written
   });
 });
 
