@@ -380,6 +380,62 @@ describe('Snip', () => {
     expect(walks()[1][0]).toBe('translateX(-12px) scaleX(1)');
   });
 
+  /** Runs `during` while Snip walks to tab a, and says whether that cancelled the walk. */
+  async function cutsWalk(during: () => void, pet: { petMoment: (m: 'clap', tab: string) => void }): Promise<boolean> {
+    const animate = Element.prototype.animate;
+    const cancel = vi.fn();
+    Element.prototype.animate = function (this: Element, ...args: Parameters<Element['animate']>) {
+      const a = animate.apply(this, args);
+      if ((args[1] as KeyframeAnimationOptions).fill !== 'forwards') return a; // a frame strip, not the walk
+      const real = a.cancel;
+      a.cancel = () => (cancel(), real());
+      return a;
+    };
+    pet.petMoment('clap', 'a');
+    Element.prototype.animate = animate;
+    during();
+    await vi.advanceTimersByTimeAsync(0);
+    return cancel.mock.calls.length > 0;
+  }
+
+  it.each<[string, (m: Awaited<ReturnType<typeof mounted>>) => void]>([
+    ['for a tab out of view', ({ pet }) => pet.petMoment('worried', 'b')],
+    ['without a tab', ({ pet }) => pet.petMoment('worried')],
+    ['with reduced motion', ({ pet }) => ((reduced = true), pet.petMoment('worried', 'a'))],
+    ['while switched off', ({ pet }) => (pet.showPet(false), pet.petMoment('worried', 'a'))]
+  ])('a newer moment %s stops the walk at the cell Snip reached, and it walks home from there', async (_, newer) => {
+    const m = await mounted();
+    progress = 0.25; // 6 of the 44 cells
+    expect(await cutsWalk(() => newer(m), m.pet)).toBe(true);
+    expect(m.state()).toBe('worried');
+    expect(walks()).toHaveLength(1); // held, no new walk
+    expect(lastOf(m.svg).keys.map((k) => k.transform)).toEqual(Array(2).fill('translateX(-12px) scaleX(1)'));
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(walks()[1]).toEqual(['translateX(-12px) scaleX(-1)', 'translateX(0px) scaleX(-1)']);
+    lastOf(m.svg).done();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(m.state()).toBe('idle');
+    expect(lastOf(m.svg).keys[0].transform).toBe('translateX(0px) scaleX(1)');
+  });
+
+  it('a walk home is also stopped by a newer moment for a tab out of view', async () => {
+    const { pet, svg, state } = await mounted();
+    pet.petMoment('clap', 'a');
+    lastOf(svg).done();
+    await vi.advanceTimersByTimeAsync(1200);
+    pet.petMoment('worried', 'b'); // halfway home
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state()).toBe('worried');
+    expect(lastOf(svg).keys[0].transform).toBe('translateX(-44px) scaleX(1)');
+  });
+
+  it('only a newer moment stops a walk: without one, or after a save, it goes on', async () => {
+    const { pet, state } = await mounted();
+    expect(await cutsWalk(() => pet.petMoment('saved'), pet)).toBe(false);
+    expect(state()).toBe('walk');
+    expect(await cutsWalk(() => pet.petMoment('worried', 'a'), pet)).toBe(true); // the same probe sees a newer walk cut it
+  });
+
   it('plays in place for a tab out of view, without a tab, or with reduced motion', async () => {
     const { pet, state } = await mounted();
     pet.petMoment('clap', 'b');
