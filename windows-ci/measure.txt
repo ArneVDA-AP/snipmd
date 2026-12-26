@@ -1,0 +1,8 @@
+Last start: page / html / script / session / ready (ms from process start) 329.9 / 360.6 / 414.4 / 420.0 / 473.2
+Double-click to typing, first start (ms, in process / from launch) 7144.3 / 7,253
+Double-click to typing, later starts (ms, median in process / from launch) 557.2 / 571
+SnipMD's own start, page to ready (ms, median of all starts) 155.6
+Ctrl+V to 4K screenshot visible (ms, median)               83.1
+Memory, 5 tabs and 20 images (MB, private working set / private bytes) 83.7 / 123.4
+Installer (MB)                                             1.48
+Data and fixtures: C:\Users\runneradmin\AppData\Local\Temp\snipmd-measure-a119ffaa (delete when done)
