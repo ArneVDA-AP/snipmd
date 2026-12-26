@@ -24,6 +24,7 @@ vi.mock('../infobar', () => info);
 const openLink = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('../ipc', () => ({ openLink }));
 
+import css from '../styles/main.css?raw';
 import { renderRead } from './render';
 import { ensureResolved } from '../editor/imageWidget';
 import { parseSettings } from '../settings';
@@ -222,6 +223,34 @@ describe('app controls only on app elements', () => {
     const own = el.querySelector<HTMLInputElement>('p input[type=checkbox]')!;
     own.click();
     expect(own.checked).toBe(false);
+  });
+});
+
+// jsdom does no hit testing, so this checks what decides it: the pointer passes through, and the link's box holds the control.
+describe('controls inside a link', () => {
+  const CONTROLS = '<button>b</button> <input type="submit"> <input type="image"> <input type="checkbox"> <select><option>o</option></select> <textarea>t</textarea>';
+  const styles = async (md: string, selector: string, prop: 'pointerEvents' | 'display' = 'pointerEvents') => {
+    const style = document.createElement('style');
+    style.textContent = css;
+    const el = await render(md, { copyCode: true, taskClicks: true });
+    document.body.append(style, el);
+    const seen = [...el.querySelectorAll(selector)].map((c) => getComputedStyle(c)[prop]);
+    style.remove();
+    el.remove();
+    return seen;
+  };
+
+  it("lets a click on a note's own control through to the link", async () => {
+    const link = `<a href="https://example.com">${CONTROLS}</a>`;
+    expect(await styles(link, 'a > *')).toEqual(Array(6).fill('none'));
+    expect(await styles(`${link} [plain](https://example.com)`, 'a', 'display')).toEqual(['inline-block', 'inline']);
+  });
+
+  it("keeps the app's own controls in a link, and a note's controls outside one, as they are", async () => {
+    const own = await styles('<a href="https://example.com">\n\n- [ ] task\n\n```\ncode\n```\n\n</a>', 'a input, a .code-copy');
+    expect(own).toHaveLength(2);
+    expect(own).not.toContain('none');
+    expect(await styles(CONTROLS, 'button, input, select, textarea')).not.toContain('none');
   });
 });
 
