@@ -1,6 +1,6 @@
 // Shared types.
 
-export type TabMode = 'edit' | 'read';
+type TabMode = 'edit' | 'read';
 
 /** Line endings and BOM of a note as found on disk (SPEC §6.1). */
 export interface TextFormat {
@@ -45,7 +45,7 @@ export interface ClosedTab {
 }
 
 /** The command menu's toggles (SPEC §4). */
-export type SettingKey = 'lineBreaks' | 'taskClicks' | 'copyCode' | 'findCount' | 'pet';
+export type SettingKey = 'lineBreaks' | 'taskClicks' | 'copyCode' | 'findCount' | 'spellCheck' | 'pet';
 export type Settings = Record<SettingKey, boolean>;
 
 /** Shape of %APPDATA%/com.snipmd.desktop/session.json. */
@@ -59,9 +59,9 @@ export interface SessionFile {
   settings: Settings;
 }
 
-export type InfoKind = 'info' | 'warning' | 'error';
+type InfoKind = 'info' | 'warning' | 'error';
 
-export interface InfoAction {
+interface InfoAction {
   label: string;
   run: () => void;
   primary?: boolean;
@@ -93,7 +93,7 @@ export interface SavedImage {
   absPath: string;
 }
 
-/** Payload of the `files-dropped` event. x, y: drop point in physical pixels of the window's client area. */
+/** Payload of the `files-dropped` event. x, y: drop point in the window's client area, in physical pixels on Windows and CSS pixels on macOS. */
 export interface DroppedFiles {
   notes: string[];
   images: string[];

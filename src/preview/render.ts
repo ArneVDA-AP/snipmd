@@ -146,6 +146,8 @@ export async function renderRead(tabId: string, content: string, opts: Readonly<
     if (url === undefined) img.remove();
     else img.src = url;
   });
+  // A note's own controls change nothing in the note, so they are off. The app's come on or are added below.
+  article.querySelectorAll<HTMLInputElement>('input, button, select, textarea').forEach((el) => (el.disabled = true));
   const appCode = appElements<HTMLElement>(article, 'data-code', token);
   const appTasks = appElements<HTMLInputElement>(article, 'data-task', token);
   appCode.forEach(({ el: code, index }) => {

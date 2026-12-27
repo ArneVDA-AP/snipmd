@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { undo } from '@codemirror/commands';
 import { createEditorState } from './setup';
 import { dropState, getState, initRegistry, setState } from './registry';
@@ -11,7 +11,12 @@ const text = (id: string) => getState(id)!.doc.toString();
 function open(id: string, doc: string) {
   setState(id, createEditorState(id, doc));
 }
-afterEach(() => ['t1', 't2', 't3', 't4'].forEach(dropState));
+// The rewrite gives up on a parse after a second; with a clock that stands still, a slow machine gets through the long note too.
+beforeEach(() => void vi.spyOn(Date, 'now').mockReturnValue(Date.now()));
+afterEach(() => {
+  vi.restoreAllMocks();
+  ['t1', 't2', 't3', 't4'].forEach(dropState);
+});
 
 describe('rewriteImagePrefix', () => {
   it('changes only links with the exact prefix; code and other prefixes stay', () => {
@@ -27,6 +32,31 @@ describe('rewriteImagePrefix', () => {
     open('t1', doc);
     expect(rewriteImagePrefix('t1', MOVE)).toBe(1);
     expect(text('t1')).toBe(doc.replace('![a](untitled.assets/', '![a](note.assets/'));
+  });
+
+  it('rewrites a URL in angle brackets and a reference definition; code and other prefixes stay', () => {
+    const doc = [
+      '![a](<untitled.assets/one two.png>)',
+      '![b](<untitled.assets-old/two.png>)',
+      '[c](<untitled.assets/link.png>)',
+      '![d][x] ![e][y]',
+      '',
+      '[x]: untitled.assets/x.png',
+      '[y]: <untitled.assets/y.png> "title"',
+      '[z]: other/untitled.assets/z.png',
+      '',
+      '```',
+      '[x]: untitled.assets/code.png',
+      '```'
+    ].join('\n');
+    open('t1', doc);
+    expect(rewriteImagePrefix('t1', MOVE)).toBe(3);
+    expect(text('t1')).toBe(
+      doc
+        .replace('![a](<untitled.assets/', '![a](<note.assets/')
+        .replace('[x]: untitled.assets/x', '[x]: note.assets/x')
+        .replace('[y]: <untitled.assets/', '[y]: <note.assets/')
+    );
   });
 
   it('changes several links on one line', () => {

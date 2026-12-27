@@ -14,6 +14,9 @@ const m = vi.hoisted(() => ({
     session: { version: 3, activeTabId: '', lastFolder: null, tabs: [], closedTabs: [] },
     setAside: null
   })),
+  tabs: [] as unknown[],
+  openPaths: vi.fn((_paths: string[]): Promise<void> => new Promise(() => {})), // a read that never ends
+  newUntitled: vi.fn(async () => {}),
   showError: vi.fn(),
   showInfo: vi.fn()
 }));
@@ -35,11 +38,11 @@ vi.mock('./tabs', () => ({
   cycle: async () => {},
   focusActive: () => {},
   getActiveTab: () => undefined,
-  getTabs: () => [],
+  getTabs: () => m.tabs,
   initTabs: () => {},
-  newUntitled: async () => {},
+  newUntitled: m.newUntitled,
   openPath: async () => {},
-  openPaths: () => new Promise(() => {}), // a read that never ends
+  openPaths: m.openPaths,
   preloadReader: () => {},
   restore: async () => void m.order.push('restore'),
   startSessionWrites: () => void m.order.push('session writes'),
@@ -86,4 +89,23 @@ it('a session that was set aside is named in a lasting bar, and the new session 
   await new Promise((r) => setTimeout(r, 20));
   expect(m.order).toContain('session writes');
   expect(m.showInfo).toHaveBeenCalledWith(expect.objectContaining({ key: 'session-aside', text: expect.stringContaining('session.unreadable-1.json') }));
+});
+
+it('a first start whose only file cannot be read opens an empty tab', async () => {
+  m.newUntitled.mockClear();
+  m.loadSession.mockResolvedValueOnce({ session: null, setAside: null });
+  let failed!: () => void;
+  m.openPaths.mockReturnValueOnce(new Promise((r) => (failed = r))); // openPath shows the error itself and never rejects
+  const started = startApp(document.createElement('div'));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(m.newUntitled).not.toHaveBeenCalled(); // not while the file may still open
+  failed();
+  await started;
+  expect(m.newUntitled).toHaveBeenCalledTimes(1);
+
+  m.newUntitled.mockClear();
+  m.loadSession.mockResolvedValueOnce({ session: null, setAside: null });
+  m.openPaths.mockImplementationOnce(async () => void m.tabs.push({ id: 'opened' }));
+  await startApp(document.createElement('div'));
+  expect(m.newUntitled).not.toHaveBeenCalled(); // the file opened: no empty tab next to it
 });

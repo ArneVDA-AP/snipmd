@@ -34,4 +34,10 @@ export function setConflict(id: string, on: boolean): void {
   else conflicts.delete(id);
 }
 
+/**
+ * A closed tab whose write was refused: in conflict, so the same write is not sent again. No bar waits
+ * for a choice, so Snip stays calm; reopening the tab ends the conflict and compares it with its file.
+ */
+export const setClosedConflict = (id: string): void => void conflicts.add(id);
+
 export const inConflict = (id: string): boolean => conflicts.has(id);

@@ -12,10 +12,10 @@ import { isWebUrl } from '../paths';
 import { imageTarget } from './imageUrl';
 
 /**
- * One entry per cache key: the URL, a lookup in flight (with the tabs to redraw when it ends), or a failure.
+ * One entry per cache key: the URL, a lookup in flight (its result, and the tabs to redraw when it ends), or a failure.
  * A failure is final for the session, so nothing looks it up again (no retry loop); primeAssetCache replaces it.
  */
-type Entry = { kind: 'ok'; url: string } | { kind: 'pending'; tabs: Set<string> } | { kind: 'failed' };
+type Entry = { kind: 'ok'; url: string } | { kind: 'pending'; tabs: Set<string>; result: Promise<string> } | { kind: 'failed' };
 const images = new Map<string, Entry>();
 /** Cache keys of images the user expanded to full height. */
 const expanded = new Set<string>();
@@ -46,8 +46,8 @@ export function primeAssetCache(tabId: string, relPath: string, absPath: string)
 }
 
 /**
- * Resolves a link for a tab; '' while a shared lookup runs or after it failed. When a lookup ends,
- * every tab that waited is redrawn once, so the image or the placeholder shows.
+ * Resolves a link for a tab; '' after its lookup failed. A request during a lookup shares its result. When a
+ * lookup ends, every tab that waited is redrawn once, so the image or the placeholder shows.
  */
 export async function ensureResolved(tabId: string, relPath: string): Promise<string> {
   if (isWebUrl(relPath)) return relPath;
@@ -60,10 +60,15 @@ async function resolveKey(tabId: string, relPath: string, key: string): Promise<
   if (entry?.kind === 'failed') return '';
   if (entry?.kind === 'pending') {
     entry.tabs.add(tabId);
-    return '';
+    return entry.result;
   }
   const tabs = new Set([tabId]);
-  images.set(key, { kind: 'pending', tabs });
+  const result = lookUp(tabId, relPath, key, tabs);
+  images.set(key, { kind: 'pending', tabs, result });
+  return result;
+}
+
+async function lookUp(tabId: string, relPath: string, key: string, tabs: Set<string>): Promise<string> {
   let next: Entry = { kind: 'failed' };
   try {
     next = { kind: 'ok', url: toAssetUrl(await resolveAssetPath(tabId, relPath, filePathFor(tabId))) };

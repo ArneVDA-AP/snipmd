@@ -21,11 +21,53 @@ SPEC §13 is built and on `main` (PRs #19, #32, #34, #35); `release-macos.yml` b
 ## 1.1
 `v1.1.0-1` to `v1.1.0-4` are pre-releases; `CHANGELOG.md` says what they add. `v1.1.0-4` (Snip walks to the tab, the wake-up friend) is published with the Windows files and a macOS preview.
 
-Open before 1.1.0:
-1. **#79, data safety.** After a note's file is deleted, a new tab can be saved to the same path, and *Save again* in the old tab then overwrites the newer note without a check. Fix: *Save again* writes only while the file is still absent, and no two tabs hold one path. Found by reading the code; a test reproduces it first. #80 (drop *Other folder…*, which proposes the colliding name) is not in 1.1.
-2. **Windows test of `v1.1.0-4`**: `TESTPLAN-WIN11.md` on `test/w11-20261027`, report `findings/windows/w11-20261027.md` on that branch. No report yet. It covers Snip's walk, the friend, reduced motion, and the steps left from the test of `v1.1.0-3` (CT1–CT4, T1, T3). AZERTY (T2) does not block. #79 lands after this test, so the release candidate gets a short retest of saving and the closed-tab bar.
-3. **SPEC §12 promises `Ctrl+P` and TextPack for v1.1**; neither is built. Move them to a later version in §12 before tagging 1.1.0, so the SPEC describes what ships.
-4. **The release itself**: the hygiene pass, a final review, the version set to `1.1.0`, one CHANGELOG section with everything since 1.0.0, then the owner's tag and smoke test step 8 (install over `1.0.0` and over `1.1.0-4`).
+The release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags. **The candidate changed after the build of 2026-11-09**: on 2026-12-25 the branch got fixes from the backlog, the spell check toggle and seven reviewed pull requests, and on 2026-12-27 nine pull requests of a contributor (#127 to #130, #134 to #138). That build and the checks done on it no longer cover the release, so the release is built and checked on the head after those merges.
+
+Built on 2026-12-25, each with tests; `CHANGELOG.md` says what a user notices:
+- #109: spell check is a toggle, off by default. The dictionary language is still open.
+- #39: a tab opened during the restore stays; a first start with an unreadable file gets an empty tab; held word keys repeat in text fields; read mode shows an image still being looked up; the copy-into-itself guard ignores letter case on Windows.
+- #25: a save to a drive root, the lasting "not on disk" bar, `<...>` links and reference definitions.
+- #98: item 2 (one tab per note after a restore), and the bar text for a path another tab is saving to.
+- #106: items 1, 5 and 7, and the nap and glance cases of item 4.
+
+Merged on 2026-12-25, each reviewed and tested first:
+- #110: spell check off, now the default of the toggle.
+- #120: an image lands where the paste or drop was; closes #28.
+- #121: a closed tab's refused write is not sent again; closes #107 and that point of #39.
+- #122 and #125: the find count waits for a pause in typing (#98 item 3) and survives a tab switch.
+- #123: a note's own form controls are disabled in read mode (#98 item 5).
+- #124: `..` stops at the root of a network share (#98 item 6). Left: the `C:foo` and `\\?\` spellings.
+
+Merged on 2026-12-27, a contributor's pull requests, each reviewed first:
+- #134: after a first save or Save As of a very long note, all image links are updated.
+- #135: Snip stops where it is when it reacts to something in a tab scrolled out of view, or without a tab.
+- #136: in read mode a click on a disabled control inside a link opens the link. This closes what #123 left.
+- #137: on macOS with a Retina screen a dropped image lands under the pointer.
+- #138: images pasted or dropped quickly on one line keep their order. This closes what #120 left. Left, from reading the code: undo and redo of a landed image while a later one is still saving, or deleting all text of the line meanwhile, can still swap them.
+- #127 to #130, tests only: the core tests remove their temp folders (the second point of #29); the editor tests of `mdStyle`, `lists` and `links` run with a clock that stands still; the integration test of find removes its stubs also when it fails; Snip has tests for the length of a walk, the glance and switching it off (part of #98 item 7).
+
+**Startup size**: the JS loaded at startup is 40 characters under the 440,000 limit of the build (439,960). The next change to startup code has to make room first.
+
+Open before the 1.1.0 tag:
+1. **The owner's go for the publication.** Then #100 is merged with CI green and the tag `v1.1.0` is pushed on that commit.
+2. **After the tag**: *Release macOS* with *publish* on the tag; a check of the published setup (size, hash and FileVersion against the build of the tag); the open Dependabot PRs (#115, #118, #119) go into 1.1.1.
+
+Done for the tag on 2026-12-27, on `d641453`, which has the app code of the release:
+- *Windows run* 51 (`retest: 10 OK`, `owner-rows: 6 OK`), *Release Windows* run 19 and CI passed.
+- The owner installed that build on his PC over `1.1.0-4` with *Do not uninstall*: the exe is 1.1.0 and his four tabs came back.
+- The owner dropped the rest of the hand test plan (see *Owner tests* under Decisions in force). So nobody checked by hand: Snip in the real window, display scale 125 % and 150 %, a second monitor, AZERTY, the day of use, and of the rows T4 to T10: T4, T6, T6b, the red lines of T5 and the grey look of T10. The plan stays on `test/w11-20261109` as a record.
+
+Waiting for the owner's choice; none of these blocks the tag:
+- Accounts and settings: the Apple Developer Program, SignPath, the asset pack, deleting merged branches automatically (#29), the way of working (#22).
+- Product: a notice about a newer version (#51) and with it the setup page (#74); plugins or core (#81, with #58 and #82 to #91); renaming from the tab (#59); a permission for the window title (#53); whether #54, #55 and #56 still belong to SnipMD; which of #93, #94 and #95 comes first; the native-core research (#99); the spell check language (#109); a `.markdown` name in the first-save bar (#98 item 4); what Snip does when its tab closes or moves, whether its friend turns round, and how long the friend's walk may take (#106 items 3, 4 and 6).
+- Files and data: the size from which a file is refused, mixed line endings, closed untitled tabs that age out, nested lists that are slow in read mode (#39); an empty file after a failed first save, a note that is a link, access rights and the visible `.tmp`, a drive that is missing at start, old sessions without a stamp, a clock far ahead, images in a "(closed)" copy (#25); performance (#26).
+- *Other folder…* in the first-save bar (#80): not built. Removing it also takes the native dialog, and the overwrite of an existing file, away from Save As of an untitled tab, and the folder picker on macOS is unchecked.
+- Buildable, for 1.1.1 if he wants them: the snapshot during a reopen and commands on non-Latin layouts (#39), the button order in the restore bar and the other structure items (#27), the remaining test gaps (#98 item 7: a change of the display scale, and a tab that closes or moves during a walk).
+- A known chance failure, only under a much heavier load (250 ms per look at the clock): 8 tests of the task boxes (`tasks.test.ts` and `render.test.ts`) fail, because that code gives up after 200 ms on purpose.
+
+The records of the 2026-11-09 run (plans, reviews, the headless traces and screenshots, the runner logs) are on `archive/1.1-process` under `review/release-1.1.0-rc/` and `findings/release-1.1.0-rc/`.
+
+Done for 1.1.0 (2026-11-01): #79 fixed (PR #96: *Save again* expects no file; a save never takes a path another open tab holds). SPEC §12 matches what ships (PR #97: `Ctrl+P` #93, TextPack #94 and the diff view #95 are later). Hygiene pass and final whole-app review done on the candidate (no blocker; the one major, two tabs on one note through opens, fixed there; minors in #98 and #25). The reviews are on `archive/1.1-process` under `review/release-1.1.0/`.
 
 Settled for 1.1: the setup's "uninstall the older version first" page (#74) is stock Tauri behaviour with no data at risk; the README and release notes say how to update (#77), and a setup that skips the page waits for #51.
 
@@ -37,19 +79,30 @@ Tester feedback (2026-10-31) asked for a dozen features, filed as #82–#91 plus
 Backlog besides that: #80, renaming a note by double-clicking its tab (#59), telling users about a newer version (#51).
 
 ## After v1
-- Issues: [#25](../../issues/25) data-safety edge cases, [#26](../../issues/26) performance, [#27](../../issues/27) code structure, [#28](../../issues/28) paste position, [#29](../../issues/29) tooling.
+- Issues: [#25](../../issues/25) data-safety edge cases, [#26](../../issues/26) performance, [#27](../../issues/27) code structure, [#29](../../issues/29) tooling.
 - Way of working: [#22](../../issues/22).
 - Ideas outside the v1 scope: GitHub issues labelled `enhancement` (#53–#56 came from the former PROPOSALS.md).
 
 ## Decisions in force
 How we work, one line each: what, and why. Autonomous runs add theirs here. Product decisions are in `docs/SPEC.md` §14, build decisions in `docs/ARCHITECTURE.md` "Decisions", release policy in `docs/releasing.md`.
 
-- **Repo front** (owner, 2026-10-24). The root holds only what users and the build need; maintainer docs are in `docs/`, community files in `.github/`, session state (`CLAUDE.md`, this file) and agent files in `.claude/`. Release pages show the version's CHANGELOG section; proposals are issues.
+- **Repo front** (owner, 2026-10-24). The root holds only what users and the build need; maintainer docs are in `docs/`, community files in `.github/`, session state (`CLAUDE.md`, this file) and agent files in `.claude/`. Release pages show the version's CHANGELOG section; proposals are issues. `tools/` counts as build tooling: the workflows run `tools/release` and `tools/measure` (autonomous run, 2026-11-01; moving it would touch three workflows for no user gain).
 - **Contributor rules** (owner, 2026-10-24) live in `docs/CONVENTIONS.md`, which `CLAUDE.md` imports, so a contributor without Claude finds them and sessions read the same text. Product and build decisions moved out of this file for the same reason.
 - **Process records.** Reviews, findings and run args of finished work move to an archive branch at each milestone, not to `main`. Deferred findings become issues. Process output stays out of the code tree.
 - **Test plans** (owner, 2026-10-26). Each step says who does it: the runner (Claude starts a workflow), Claude on the machine with computer use, Claude with one action from the tester (a setting, a prompt, a USB stick), or the tester alone, with the reason. As much as possible goes to the runner and to Claude; the Mac tester works the same way.
 - **thin-* agents.** They stay in `.claude/`, because they are the standard way of working and cloud sessions install them from there.
+- **Owner tests** (owner, 2026-12-27). The owner's hand test before a release is the install over the version he uses. The Windows runner proves the rest (`tools/measure/retest.ps1` and `owner-rows.ps1` in *Windows run*); after a release, daily use and the testers' bug reports find what is left. A long hand test plan does not fit the scope of the app.
 - **Windows testing.** A tester session on the owner's PC tests and reports; the cloud session fixes. That keeps one writer for the code.
+- **Pushing from a cloud session.** `git push` is refused when commits carry the private email; commit with the owner's GitHub noreply address set for that command (`GIT_AUTHOR_EMAIL`/`GIT_COMMITTER_EMAIL`), which is what an API commit would use (autonomous run, 2026-11-01).
 - **Tags.** A cloud session cannot push tags; the owner pushes the tag, and *Release macOS* is then run on it with *publish* for a macOS preview.
-- **Hygiene pass.** Before each release, a repo-wide pass checks for internal references and comments that no longer match the code.
+- **Hygiene pass.** Before each release, a repo-wide pass checks for internal references and comments that no longer match the code. It also checks the docs against the code and lists dead exports; exports only tests import stay as test seams (autonomous run, 2026-11-01).
 - **Code signing** (owner, 2026-10-24). The owner applies to SignPath Foundation for Windows. The Apple Developer Program ($99 a year) is the owner's call; until then macOS stays a preview.
+- **Dependabot freeze** (session, 2026-11-09). Dependency PRs wait until the 1.1.0 tag and go into 1.1.1. The tested build is then the released build.
+- **Test approach for Snip** (session, 2026-11-09). A headless demo and the runner screenshots cover the walk and nap states; the owner does a short real-window check only; computer use on the owner's PC only per block and with his go-ahead each time. This keeps the owner's time short and his desktop under his control.
+- **Saving and closed-tab scenarios** (session, 2026-11-09). They run as a runner script (`tools/measure/retest.ps1`, PR #108) inside *Windows run*; run 42553525549 on 955a918 gave 10 OK, and a FOUT turns the run red. The owner's screen covers only the rows the script cannot drive (the file dialogs and *Keep mine*). This keeps the check repeatable.
+- **Install route for the test** (session, 2026-11-09). The installed `1.1.0-4` goes to the candidate directly, with "Do not uninstall". The owner's PC has had `1.1.0-4` since 2026-10-27 (the exe's version; a registry read from a session shell showed a stale `1.1.0-3`), so the update step of the October plan is already done.
+- **Asset pack** (session, 2026-11-09). The untracked `assets/snipmd-asset-pack/` folder is the owner's choice after 1.1.0; it is not part of the release. The release holds only what was tested.
+- **One day of use** (session, 2026-11-09). T3 gates the tag unless the owner waives it. Use over a day shows what a short check cannot.
+- **Version 1.1.0** (autonomous run, 2026-12-25). The version stays 1.1.0 after the new work, because no `v1.1.0` tag exists and nothing was released under that number.
+- **Outside pull requests** (autonomous run, 2026-12-25). They are merged into the release branch with a merge commit, so the contributor's commits and name stay in the history and `main` gets nothing before the owner's test.
+- **Pull requests that wait for the owner** (autonomous run, 2026-12-25). A PR with dependency, CI, install-script or permission changes is not merged without him, because such a change can run code or widen access beyond what a review of the diff can show.

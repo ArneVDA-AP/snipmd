@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorSelection, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, runScopeHandlers } from '@codemirror/view';
 import { defaultKeymap, indentWithTab, undo, history, historyKeymap } from '@codemirror/commands';
 import { markdownLanguage } from '@codemirror/lang-markdown';
-import { ensureSyntaxTree } from '@codemirror/language';
 import { listExtension } from './lists';
 
 let view: EditorView | null = null;
@@ -24,9 +23,8 @@ function make(doc: string): EditorView {
   return view;
 }
 
-/** Presses a key (after the parser has caught up) and returns the text with `|` at the cursor. */
+/** Presses a key and returns the text with `|` at the cursor. */
 function press(v: EditorView, key: string, shiftKey = false): string {
-  ensureSyntaxTree(v.state, v.state.doc.length, 1e9);
   runScopeHandlers(v, new KeyboardEvent('keydown', { key, shiftKey }), 'editor');
   return shown(v);
 }
@@ -48,7 +46,11 @@ const shown = (v: EditorView): string => {
   return doc.slice(0, at) + '|' + doc.slice(at);
 };
 
+// CodeMirror gives up on a parse after 20 ms; with a clock that stands still, a slow machine gets a full tree too.
+beforeEach(() => void vi.spyOn(Date, 'now').mockReturnValue(Date.now()));
+
 afterEach(() => {
+  vi.restoreAllMocks();
   view?.destroy();
   view = null;
   document.body.replaceChildren();

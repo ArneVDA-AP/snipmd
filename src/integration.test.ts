@@ -1,7 +1,7 @@
 // Tabs, the editor registry, paste and saving run for real here; only the Rust side (ipc), the
 // info bar and read mode are stubbed. The module tests stub their neighbours, so this file is where
 // the seams between them are checked.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionFile, TabState } from './types';
 
 vi.mock('./ipc', () => ({
@@ -24,7 +24,7 @@ vi.mock('./infobar', () => ({ showError: vi.fn(), showInfo: vi.fn(), clearInfo: 
 vi.mock('./preview/render', () => ({ renderRead: vi.fn(async () => document.createElement('article')) }));
 vi.mock('./firstSaveBar', () => ({ askFirstSave: vi.fn() }));
 
-import { claimNewNote, pickSavePath, promoteUntitled, readNote, saveImage, saveSessionRaw, statNote, writeNote } from './ipc';
+import { claimNewNote, copyAssets, pickSavePath, promoteUntitled, readNote, saveImage, saveSessionRaw, statNote, writeNote } from './ipc';
 import { showError, showInfo } from './infobar';
 import { askFirstSave } from './firstSaveBar';
 import { parseSettings } from './settings';
@@ -113,6 +113,81 @@ describe('paste, close and save together', () => {
     const back = await reopenClosed(id);
     expect(back?.id).toBe(id);
     expect(textOf(back!)).toContain('![snip](untitled.assets/s.png)');
+  });
+});
+
+describe('image links of a note that takes long to parse', () => {
+  const LONG = 'x\n\n'.repeat(3000);
+  const END = LONG.length;
+  let clock: { mockRestore: () => void };
+  beforeEach(() => {
+    let now = Date.now();
+    clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 2000)); // every step of the parse takes 2 s
+  });
+  afterEach(async () => {
+    clock.mockRestore();
+    await flushDirty(); // a tab left unsaved would be autosaved during a later test
+  });
+
+  const firstSave = async (id: string) => {
+    await restore(session([tab({ id, content: `${LONG}![a](untitled.assets/s.png)` })]));
+    vi.mocked(askFirstSave).mockResolvedValue({ folder: 'C:/n', name: 'n.md' });
+    vi.mocked(claimNewNote).mockResolvedValue('C:/n/n.md');
+    expect(await saving.saveTab(id)).toBe(true);
+  };
+  const MOVE = { from: 'untitled.assets/', to: 'n.assets/' };
+
+  it('a first save rewrites them, and the next write puts them in the file', async () => {
+    vi.mocked(promoteUntitled).mockResolvedValueOnce(MOVE);
+    await firstSave('l1');
+    expect(textOf(getTab('l1')!)).toBe(`${LONG}![a](n.assets/s.png)`);
+    await flushDirty();
+    expect(vi.mocked(writeNote).mock.calls.at(-1)!.slice(0, 2)).toEqual(['C:/n/n.md', `${LONG}![a](n.assets/s.png)`]);
+  });
+
+  it('Try again after a failed move rewrites them in the text as it is by then', async () => {
+    vi.mocked(promoteUntitled).mockRejectedValueOnce('locked').mockResolvedValueOnce(MOVE);
+    await firstSave('l2');
+    reg.applyToTab('l2', { changes: { from: END, insert: 'typed ![b](untitled.assets/t.png)\n\n' } });
+    vi.mocked(showError).mock.calls.at(-1)![3]![0].run();
+    await flush();
+    expect(textOf(getTab('l2')!)).toBe(`${LONG}typed ![b](n.assets/t.png)\n\n![a](n.assets/s.png)`);
+  });
+
+  it('Save As gives the new file and the tab the same links, also when the user types during the write', async () => {
+    vi.mocked(readNote).mockResolvedValue(note(`${LONG}![a](n.assets/s.png)`));
+    await restore(session([tab({ id: 'l3', title: 'n.md', filePath: 'C:/n/n.md' })]));
+    vi.mocked(pickSavePath).mockResolvedValue('C:/n/m.md');
+    vi.mocked(copyAssets).mockResolvedValueOnce({ from: 'n.assets/', to: 'm.assets/' });
+    vi.mocked(writeNote).mockImplementationOnce(async (_p, text) => {
+      reg.applyToTab('l3', { changes: { from: END, insert: 'typed ' } });
+      return { written: { mtimeMs: 2, size: text.length } };
+    });
+    expect(await saving.saveAs('l3')).toBe(true);
+    expect.soft(vi.mocked(writeNote).mock.calls[0].slice(0, 2)).toEqual(['C:/n/m.md', `${LONG}![a](m.assets/s.png)`]);
+    expect.soft(textOf(getTab('l3')!)).toBe(`${LONG}typed ![a](m.assets/s.png)`);
+    expect.soft(getTab('l3')!.dirty).toBe(true); // what was typed is still to be written
+  });
+});
+
+describe('find in a tab', () => {
+  afterEach(() => vi.unstubAllGlobals()); // also when the test fails halfway
+
+  it('keeps its match count when the user goes to another tab and back', async () => {
+    vi.stubGlobal('requestIdleCallback', (fn: () => void) => setTimeout(fn, 0));
+    vi.stubGlobal('cancelIdleCallback', clearTimeout);
+    (await import('./settings')).initSettings(parseSettings(undefined), () => {});
+    const { openFind } = await import('./editor/search');
+    await restore(session([tab({ id: 'f1', content: 'snip and snip' }), tab({ id: 'f2', content: 'other' })]));
+    const view = reg.getView()!;
+    view.dispatch({ selection: { anchor: 0, head: 4 } });
+    openFind(view, false);
+    await tabsMod.activate('f2');
+    expect(document.querySelector('.cm-search')).toBeNull();
+    await tabsMod.activate('f1');
+    await flush();
+    await flush();
+    expect(document.querySelector('.cm-search-count')?.textContent).toBe('2 matches');
   });
 });
 
@@ -296,5 +371,43 @@ describe('a deleted note and a new note at its path', () => {
     await reopenClosed('old');
     expect(tabsMod.getTabs().filter((t) => t.filePath === PATH).map((t) => t.id)).toEqual(['new']);
     expect(tabsMod.getTabs().map((t) => t.title)).toContain('Untitled-1.md (closed)');
+  });
+});
+
+describe('a closed tab whose write is refused (#107)', () => {
+  const changed = { mtimeMs: 9, size: 9 };
+  const writesTo = (path: string) => vi.mocked(writeNote).mock.calls.filter((c) => c[0] === path).length;
+
+  beforeEach(async () => {
+    const s = session([tab({ id: 'open', title: 'open.md', filePath: 'C:/n/open.md', content: 'open', dirty: true, disk: { mtimeMs: 1, size: 4 } })]);
+    // As after a restart: the closed tab has unwritten edits, and nothing says yet that its file changed.
+    s.closedTabs = [{ tab: tab({ id: 'c', title: 'c.md', filePath: 'C:/n/c.md', content: 'mine', dirty: true, disk: { mtimeMs: 1, size: 3 } }), closedAt: Date.now() }];
+    await restore(s);
+  });
+
+  it.each([['changed', changed], ['gone', null]])('is not written again when its file is %s, and keeps its text', async (_what, now) => {
+    vi.mocked(writeNote).mockImplementation(async (p, text) => (p === 'C:/n/c.md' ? { changed: now } : { written: { mtimeMs: 2, size: text.length } }));
+    for (let i = 0; i < 3; i++) await flushDirty();
+    expect(writesTo('C:/n/c.md')).toBe(1);
+    expect(writesTo('C:/n/open.md')).toBe(1); // the other tab is written as usual
+    expect(textOf(getTab('c')!)).toBe('mine');
+    expect(getTab('c')!.dirty).toBe(true);
+  });
+
+  it('is compared with its file again once it is restored, and the choice there writes it', async () => {
+    vi.mocked(writeNote).mockImplementation(async (_p, text, _f, expected) =>
+      expected !== 'absent' && expected?.mtimeMs === changed.mtimeMs ? { written: { mtimeMs: 10, size: text.length } } : { changed });
+    vi.mocked(statNote).mockResolvedValue(changed);
+    await flushDirty();
+    await reopenClosed('c');
+    const external = await import('./external');
+    external.startExternalWatch(saving.saveTab);
+    window.dispatchEvent(new Event('blur')); // no timer: the test runs the checks
+    await external.checkTabs();
+    const bar = vi.mocked(showInfo).mock.calls.map((c) => c[0]).find((b) => b.key === 'external:c')!;
+    expect(bar.text).toBe('c.md was changed outside SnipMD and you have changes too.');
+    bar.actions!.find((a) => a.label === 'Keep mine')!.run();
+    await flush();
+    expect(getTab('c')!.dirty).toBe(false);
   });
 });
