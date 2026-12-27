@@ -302,6 +302,31 @@ function Browsers {
   @(Get-Process msedge, chrome, firefox, iexplore -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*Example Domain*' })
 }
 
+# Waits for a browser on example.com, at most 15 s, and remembers it, so that the script closes what it opened.
+function Wait-Browser {
+  $b = @(Browsers)
+  for ($i = 0; $i -lt 30 -and $b.Count -eq 0; $i++) { Start-Sleep -Milliseconds 500; $b = @(Browsers) }
+  $script:opened = $b
+  $b
+}
+
+function Browser-Names($b) { if (@($b).Count) { ($b | ForEach-Object { $_.Name } | Select-Object -Unique) -join ', ' } else { 'none' } }
+
+function Stop-Opened {
+  foreach ($b in $script:opened) { Stop-Process -Id $(if ($b.ProcessId) { $b.ProcessId } else { $b.Id }) -Force -ErrorAction SilentlyContinue }
+}
+
+# A window can get its title late and would then pass for the next one: closed is none for 2 s.
+function Close-Browser {
+  Stop-Opened
+  for ($i = $quiet = 0; $i -lt 40 -and $quiet -lt 8; $i++) {
+    Start-Sleep -Milliseconds 250
+    $script:opened = @(Browsers)
+    if ($script:opened.Count) { $quiet = 0; Stop-Opened } else { $quiet++ }
+  }
+  if ($quiet -lt 8) { throw 'the browser on example.com did not close' }
+}
+
 # Row T4: the test notes, as the plan writes them. c120.md and c120b.md belong to rows that stay by hand.
 Write-Test 'c110.md' ''
 Write-Test 'c121.md' "drie`r`n"
@@ -490,11 +515,9 @@ try {
     Expect ($clip -ceq 'code') "(4) Copy puts 'code' on the clipboard: $(Show $clip)"
     if (@(Browsers).Count) { throw 'a browser already shows example.com' }
     Click '__t.q("article.read-view a > button")'
-    Start-Sleep -Milliseconds 4000
-    $b = @(Browsers)
-    Expect ($b.Count -eq 0) "(5) the click on 'knop in link' opens nothing ($($b.Count) browser processes)"
-    $script:opened = $b
-    if ($b.Count) { return }
+    $b = @(Wait-Browser)
+    Expect ($b.Count -gt 0) "(5) the click on 'knop in link' opens the browser: $(Browser-Names $b)"
+    Close-Browser
     # That click left the focus on the link: a click on the first line takes it away, so only Tab can bring it back.
     $onLink = 'return document.activeElement.matches("article.read-view a")'
     Click '__t.q("article.read-view li")' -AtEnd
@@ -503,14 +526,14 @@ try {
     do { Keys '{TAB}' 120; $tabs++; $there = Page $onLink } until ($there -or $tabs -ge 15)
     Expect $there "(5) Tab reaches the link (Tab pressed $tabs times)"
     if (-not $there) { return }
+    if (@(Browsers).Count) { throw 'a browser shows example.com before Enter' }
     Keys '{ENTER}' 500
-    for ($i = 0; $i -lt 30 -and $b.Count -eq 0; $i++) { Start-Sleep -Milliseconds 500; $b = @(Browsers) }
-    $script:opened = $b
-    Expect ($b.Count -gt 0) "(5) Enter on the link opens the browser: $(($b | ForEach-Object { $_.Name } | Select-Object -Unique) -join ', ')"
+    $b = @(Wait-Browser)
+    Expect ($b.Count -gt 0) "(5) Enter on the link opens the browser: $(Browser-Names $b)"
   }
 } finally {
   Clean-Up
-  foreach ($b in $script:opened) { Stop-Process -Id $(if ($b.ProcessId) { $b.ProcessId } else { $b.Id }) -Force -ErrorAction SilentlyContinue }
+  Stop-Opened
   if ($script:explorer) { try { $script:explorer.Quit() } catch {} }
   # What this run left in the Recycle Bin: the file and its $I record.
   foreach ($i in @(Recycled $c121) + @(Recycled $c121r)) { Remove-Item -LiteralPath $i.Path, $i.Path.Replace('\$R', '\$I') -Force -ErrorAction SilentlyContinue }
