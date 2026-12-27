@@ -21,6 +21,7 @@ Everything new since 1.0.0. The pre-releases below were steps on the way for the
 - With spell check on, fenced code has no spelling squiggles. Code in a block without highlighting has the text colour while writing, as in read mode.
 - In find, the matches are counted when typing pauses, so typing in a large note with the panel open stays fast.
 - The macOS `.dmg` without a Developer ID signature is named `*.preview.dmg`.
+- In read mode, a click on a disabled control inside a link now opens the link, also on a task box while clickable tasks are off. A long link with such a control wraps as a block.
 
 ### Fixed
 - *Save again* on a note whose file was deleted could write over a newer note saved at the same path meanwhile. It now recreates the file only while nothing is there; otherwise the tab asks, as for any change made elsewhere. A note can no longer be saved to a path that is open in another tab.
@@ -42,6 +43,10 @@ Everything new since 1.0.0. The pre-releases below were steps on the way for the
 - A checkbox, button or other form control that a note brings as HTML is shown disabled in read mode. A checkbox looked live and changed nothing in the note.
 - A note on a network share opens when its path has `..` right after the share name.
 - Since the pre-releases, Snip goes back to its nap after a reaction, so the next save still brings its friend. It stops clear of a tab's close button at every tab width, no longer glances away while its friend visits, follows the reduced motion setting at once, and no longer checks every second while it is away.
+- After a first save or Save As of a very long note, its image links could keep pointing at the old folder without a message. They are now all updated, and the window waits while the note is read.
+- Snip walked on while it reacted to something in a tab scrolled out of view, or without a tab. It now stops where it is.
+- On macOS with a Retina screen, a dropped image could land at another place than where it was dropped.
+- Images pasted or dropped quickly on one line could end up in another order. They now keep the order they were pasted or dropped in.
 
 ## [1.1.0-4] - 2026-10-27
 
