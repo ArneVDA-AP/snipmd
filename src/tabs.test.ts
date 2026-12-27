@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SearchQuery, closeSearchPanel, getSearchQuery, searchPanelOpen, setSearchQuery } from '@codemirror/search';
 import type { SessionFile, TabState } from './types';
 
 vi.mock('./ipc', () => ({
@@ -24,8 +25,9 @@ import { scheduleSessionSave } from './session';
 import { petMoment } from './pet';
 import {
   activate, closeTab, cycle, getActiveTab, getLastFolder, getTab, initTabs, loadText, markDirty, markSaved, newUntitled, openCopy, openPath,
-  openPaths, openTab, reopenClosed, restore, setLastFolder, snapshot, getTabs, textOf, toggleMode, moveTab, moveActive, refreshRead
+  openPaths, openTab, reopenClosed, restore, setLastFolder, snapshot, getTabs, textOf, toggleMode, moveTab, moveActive, refreshRead, findInRead
 } from './tabs';
+import { openFind } from './editor/search';
 import { inConflict, setConflict } from './diskState';
 import { applyToTab, filePathFor, getState, getView, trackImageSave } from './editor/registry';
 import { parseSettings } from './settings';
@@ -579,6 +581,133 @@ describe('settings in the session and read mode', () => {
     vi.mocked(renderRead).mockClear();
     loadText(getTab('lr-a')!, 'new');
     await vi.waitFor(() => expect(renderRead).toHaveBeenCalledWith('lr-a', 'new', parseSettings(undefined)));
+  });
+});
+
+describe('find across modes and tabs (SPEC §5)', () => {
+  const readBar = () => document.querySelector<HTMLElement>('.read-find');
+  const readField = () => readBar()!.querySelector<HTMLInputElement>('input')!;
+  const readCount = () => readBar()!.querySelector('.cm-search-count')!.textContent;
+  const shown = () => !!readBar() && !readBar()!.hidden;
+  const panelOpen = () => searchPanelOpen(getView()!.state);
+  /** The frames asked for so far run: the editor takes focus, then the panel does. */
+  let frames: FrameRequestCallback[];
+  const frame = () => frames.splice(0).forEach((f) => f(0));
+
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+    // The one editor view outlives the page of the test that made it, and a detached view takes no focus.
+    const view = getView();
+    if (view) pane('e').append(view.dom);
+  });
+
+  /** A tab in writing with the editor's panel open on `query`. */
+  async function writingWithFind(id: string, query: ConstructorParameters<typeof SearchQuery>[0]): Promise<void> {
+    await restore(session([tab({ id, mode: 'edit', content: 'ab AB ab' })]));
+    openFind(getView()!, false);
+    getView()!.dispatch({ effects: setSearchQuery.of(new SearchQuery(query)) });
+    frame();
+  }
+
+  /** A tab in reading with its bar open on `term`. */
+  async function readingWithFind(id: string, term: string, content = 'ab AB ab'): Promise<void> {
+    await restore(session([tab({ id, content })]));
+    await findInRead();
+    readField().value = term;
+    readField().dispatchEvent(new Event('input'));
+  }
+
+  it('findInRead opens the bar over the note with the focus in its field, and nothing in writing', async () => {
+    await restore(session([tab({ id: 'fr', content: 'text' })]));
+    expect(shown()).toBe(false);
+    await findInRead();
+    expect(shown()).toBe(true);
+    expect(document.activeElement).toBe(readField());
+    expect(getActiveTab()?.mode).toBe('read');
+    await toggleMode();
+    readBar()!.remove();
+    await findInRead();
+    expect(readBar()).toBeNull();
+  });
+
+  it('writing to reading takes an open find along', async () => {
+    await writingWithFind('wr', { search: 'ab' });
+    await toggleMode();
+    expect(shown()).toBe(true);
+    expect(readField().value).toBe('ab');
+    expect(readCount()).toBe('3 matches');
+  });
+
+  it('reading to writing takes an open find along, the editor\'s other options kept', async () => {
+    await writingWithFind('rw', { search: 'old', caseSensitive: true });
+    await toggleMode();
+    readField().value = 'AB';
+    readField().dispatchEvent(new Event('input'));
+    await toggleMode(); // at once, before the read view's search ran
+    frame();
+    expect(shown()).toBe(false);
+    expect(panelOpen()).toBe(true);
+    const q = getSearchQuery(getView()!.state);
+    expect([q.search, q.caseSensitive]).toEqual(['AB', true]);
+    const find = getView()!.dom.querySelector<HTMLInputElement>('.cm-search input[name=search]')!;
+    expect(find.value).toBe('AB');
+    expect(document.activeElement).toBe(find);
+    expect(getActiveTab()?.readFind).toBeUndefined();
+  });
+
+  it('a find closed in writing opens nothing in reading', async () => {
+    await writingWithFind('cw', { search: 'ab' });
+    closeSearchPanel(getView()!);
+    await toggleMode();
+    expect(shown()).toBe(false);
+  });
+
+  it('a find closed in reading opens nothing in writing, also one that came from there', async () => {
+    await writingWithFind('cr', { search: 'ab' });
+    await toggleMode();
+    readBar()!.querySelector<HTMLButtonElement>('button[name=close]')!.click();
+    await toggleMode();
+    frame();
+    expect(panelOpen()).toBe(false);
+    await toggleMode();
+    expect(shown()).toBe(false);
+  });
+
+  it('a new render of the note is searched again', async () => {
+    await readingWithFind('re', 'ab');
+    await refreshRead();
+    expect(readCount()).toBe('3 matches');
+    loadText(getTab('re')!, 'ab only');
+    await vi.waitFor(() => expect(readCount()).toBe('1 matches'));
+    expect(shown()).toBe(true);
+    expect(readField().value).toBe('ab');
+  });
+
+  it('each tab has its own find; a tab without one, or in writing, shows no bar', async () => {
+    await restore(session([tab({ id: 't1', content: 'ab' }), tab({ id: 't2', content: 'cd' }), tab({ id: 't3', mode: 'edit', content: 'e' })]));
+    await findInRead();
+    readField().value = 'ab';
+    readField().dispatchEvent(new Event('input'));
+    await activate('t2');
+    expect(shown()).toBe(false);
+    await findInRead();
+    expect(readField().value).toBe('');
+    await activate('t3');
+    expect(shown()).toBe(false);
+    await activate('t1');
+    expect(shown()).toBe(true);
+    expect(readField().value).toBe('ab');
+  });
+
+  it('the session holds no find term, of an open tab or a closed one', async () => {
+    await readingWithFind('s1', 'secret-term');
+    await openCopy('other', 'x');
+    expect(JSON.stringify(snapshot())).not.toContain('secret-term');
+    await closeTab('s1');
+    expect(JSON.stringify(snapshot())).not.toContain('secret-term');
+    await reopenClosed('s1');
+    expect(readField().value).toBe('secret-term'); // in memory it comes back with its tab
   });
 });
 

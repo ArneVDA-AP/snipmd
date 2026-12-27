@@ -31,6 +31,7 @@ import {
 import {
   activate,
   cycle,
+  findInRead,
   focusActive,
   getActiveTab,
   getTabs,
@@ -66,12 +67,12 @@ const DIGIT = /^(?:Digit|Numpad)([1-9])$/;
 /** With Ctrl these delete or move by word in a text field; the note's own are CodeMirror's. */
 const WORD_KEY = /^(?:Backspace|Delete|ArrowLeft|ArrowRight)$/;
 
-/** Find in read mode goes back to writing first: the panel searches the text you can change. */
-async function findInRead(replace: boolean): Promise<void> {
+/** Replace in a read tab goes back to writing first: it changes the note's text. */
+async function replaceFromRead(): Promise<void> {
   await toggleMode();
   const view = getView();
   // After the frame in which the editor takes focus, or that focus would pull the cursor out of the panel.
-  if (view) requestAnimationFrame(() => openFind(view, replace));
+  if (view) requestAnimationFrame(() => openFind(view, true));
 }
 
 function findInEdit(replace: boolean): void {
@@ -84,7 +85,10 @@ const onActive = (run: (id: string) => unknown) => {
   return id && run(id);
 };
 
-const find = (replace: boolean) => (getActiveTab()?.mode === 'read' ? findInRead(replace) : findInEdit(replace));
+function find(replace: boolean): unknown {
+  if (getActiveTab()?.mode !== 'read') return findInEdit(replace);
+  return replace ? replaceFromRead() : findInRead();
+}
 
 /** SPEC §4, §10, §13. The page's commands: the keys, the macOS menu bar and the command menu all run these. */
 const COMMANDS: readonly Command[] = [

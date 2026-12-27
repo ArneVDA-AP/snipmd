@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { SearchQuery, setSearchQuery } from '@codemirror/search';
+import { SearchQuery, getSearchQuery, setSearchQuery } from '@codemirror/search';
 import { initSettings } from '../settings';
-import { findExtension, openFind } from './search';
+import { findExtension, openFind, putFind } from './search';
 
 let view: EditorView | null = null;
 
@@ -68,6 +68,18 @@ describe('find and replace panel', () => {
     expect(press(v.dom.querySelector('.cm-search button[name=replaceAll]')!)).toBe(true);
     expect(press(v.dom.querySelector('.cm-search input[type=checkbox]')!)).toBe(true);
     expect(press(field(v, 'replace'))).toBe(false);
+  });
+});
+
+describe('the read view\'s find taken along', () => {
+  it('replaces only the term, also with a selection that opening the panel would search for', () => {
+    const v = make('scope is inactive', 0, 5);
+    v.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: 'is', replace: 'was', caseSensitive: true, wholeWord: true })) });
+    putFind(v, 'active');
+    const q = getSearchQuery(v.state);
+    expect([q.search, q.replace, q.caseSensitive, q.wholeWord, q.regexp]).toEqual(['active', 'was', true, true, false]);
+    expect(field(v, 'search').value).toBe('active');
+    expect(document.activeElement).toBe(field(v, 'search'));
   });
 });
 

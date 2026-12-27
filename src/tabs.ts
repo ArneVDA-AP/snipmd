@@ -7,6 +7,7 @@
 import { EditorView } from '@codemirror/view';
 import type { ClosedTab, DiskStamp, SessionFile, TabState } from './types';
 import { createEditorState } from './editor/setup';
+import { putFind, takeFind } from './editor/search';
 import type { EditorState } from '@codemirror/state';
 import { redrawImages } from './editor/imageWidget';
 import {
@@ -186,9 +187,9 @@ const diskIsSource = (t: TabState): boolean => t.filePath !== null && !t.dirty;
 /** Copies of the tabs for the session file; live tabs are left alone. */
 export function snapshot(): SessionFile {
   captureVisible();
-  const copies = getTabs().map((t) => ({ ...t, content: diskIsSource(t) ? '' : textOf(t) }));
+  const copies = getTabs().map(({ readFind, ...t }) => ({ ...t, content: diskIsSource(t) ? '' : textOf(t) }));
   // Closed tabs keep their text, also when clean: the file may be gone by the time one is restored.
-  const closed: ClosedTab[] = closedTabs().map(({ closedAt, ...t }) => ({ tab: { ...t, content: textOf(t) }, closedAt: closedAt! }));
+  const closed: ClosedTab[] = closedTabs().map(({ closedAt, readFind, ...t }) => ({ tab: { ...t, content: textOf(t) }, closedAt: closedAt! }));
   return { version: 3, activeTabId: activeId, lastFolder, tabs: copies, closedTabs: closed, settings: settingsSnapshot() };
 }
 
@@ -276,7 +277,9 @@ function mountEditor(tab: TabState): void {
 }
 
 /** Read mode loads on first use: marked and DOMPurify are not needed for the first paint (SPEC §9). */
-const loadReader = () => import('./preview/render');
+const loadReader = async () => (reader = await import('./preview/find'));
+/** Read mode once loaded, to take its find bar away when the editor shows. */
+let reader: typeof import('./preview/find') | undefined;
 
 /** Loads read mode in the background once the window is idle, so the first Ctrl+E does not wait. */
 export function preloadReader(): void {
@@ -298,8 +301,10 @@ export async function activate(id: string): Promise<void> {
   panes.editor.hidden = tab.mode !== 'edit';
   panes.read.hidden = tab.mode !== 'read';
   changed();
-  if (tab.mode === 'edit') mountEditor(tab);
-  else await renderPane(tab, true);
+  if (tab.mode === 'edit') {
+    reader?.showFind(panes.read);
+    mountEditor(tab);
+  } else await renderPane(tab, true);
 }
 
 /**
@@ -308,9 +313,9 @@ export async function activate(id: string): Promise<void> {
  * in the command menu.
  */
 async function renderPane(tab: TabState, focus: boolean): Promise<void> {
-  let renderRead: Awaited<ReturnType<typeof loadReader>>['renderRead'];
+  let read: Awaited<ReturnType<typeof loadReader>>;
   try {
-    ({ renderRead } = await loadReader());
+    read = await loadReader();
   } catch (err) {
     showError('open read mode', err);
     return;
@@ -319,7 +324,7 @@ async function renderPane(tab: TabState, focus: boolean): Promise<void> {
   let article: HTMLElement;
   const render = ++renders;
   try {
-    article = await renderRead(tab.id, textOf(tab), settingsSnapshot());
+    article = await read.renderRead(tab.id, textOf(tab), settingsSnapshot());
   } catch (err) {
     if (render !== renders) return; // a newer render owns the pane
     // A note the renderer cannot handle (very deep nesting) goes back to writing: a read tab that
@@ -332,6 +337,7 @@ async function renderPane(tab: TabState, focus: boolean): Promise<void> {
   // A slow render must not show in another tab, nor replace a newer render of this one.
   if (render !== renders || activeId !== tab.id || tab.mode !== 'read') return;
   panes.read.replaceChildren(article);
+  read.showFind(panes.read, tab);
   requestAnimationFrame(() => {
     panes.read.scrollTop = tab.scrollTop;
     if (focus && !stripHasFocus()) panes.read.focus({ preventScroll: true });
@@ -514,8 +520,23 @@ export async function toggleMode(): Promise<void> {
   const tab = getActiveTab();
   if (!tab) return;
   captureVisible();
-  tab.mode = tab.mode === 'edit' ? 'read' : 'edit';
+  // An open find goes along to the other mode (SPEC §5); a closed one opens nothing there.
+  const toRead = tab.mode === 'edit';
+  const view = getView();
+  const term = toRead ? undefined : tab.readFind;
+  tab.readFind = toRead && view ? takeFind(view) : undefined;
+  tab.mode = toRead ? 'read' : 'edit';
   await activate(tab.id);
+  const editor = getView();
+  // After the frame in which the editor takes focus, or that focus would pull the cursor out of the panel.
+  if (term !== undefined && editor) requestAnimationFrame(() => putFind(editor, term));
+}
+
+/** Find in a read tab: its bar over the rendered note (SPEC §5). */
+export async function findInRead(): Promise<void> {
+  const { openFind } = await loadReader();
+  const tab = getActiveTab();
+  if (tab?.mode === 'read') openFind(panes.read, tab);
 }
 
 /** Moves an open tab to position `toIndex` among the open tabs (SPEC §4); the session keeps the order. */

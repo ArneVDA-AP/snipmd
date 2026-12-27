@@ -37,6 +37,8 @@ export interface TabState {
   format: TextFormat | null;
   /** Set while the tab is closed (in memory only; the session file keeps closed tabs apart). */
   closedAt?: number;
+  /** The read view's find term while its bar is open (in memory only: snapshot() leaves it out). */
+  readFind?: string;
 }
 
 export interface ClosedTab {

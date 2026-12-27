@@ -223,7 +223,7 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--line-strong
 .firstsave-name::selection { background: var(--selection); color: var(--text-strong); }
 
 /* Workspace */
-.workspace { flex: 1; min-height: 0; display: flex; background: var(--bg); }
+.workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .editor-pane, .read-pane { flex: 1; min-width: 0; overflow: auto; }
 .read-pane:focus-visible { outline: none; }
 .editor-pane .cm-editor { height: 100%; background: var(--bg); color: var(--text); }
@@ -299,16 +299,22 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--line-strong
 .editor-pane .cm-panel.cm-search .cm-textfield, .editor-pane .cm-panel.cm-search .cm-button { height: 28px; margin: 0 var(--s1) 0 0; padding-top: 0; padding-bottom: 0; line-height: 26px; vertical-align: middle; font-size: var(--fs-ui); }
 .editor-pane .cm-panel.cm-search label { margin: 0 var(--s2) 0 var(--s1); font-size: var(--fs-caption); vertical-align: middle; }
 .editor-pane .cm-search label { display: inline-flex; align-items: center; gap: var(--s1); margin: 0 var(--s2) 0 var(--s1); color: var(--text-muted); font-size: var(--fs-caption); line-height: 1; }
-.editor-pane .cm-textfield { width: 240px; height: 28px; margin: 0; padding: 0 var(--s2); border: 1px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg); color: var(--text); font: inherit; }
-.editor-pane .cm-textfield:focus { outline: none; border-bottom-color: var(--accent); }
-.editor-pane .cm-button { height: 28px; margin: 0; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--control); background-image: none; color: var(--text); font: inherit; }
-.editor-pane .cm-button:hover { background: var(--hover); }
-.editor-pane .cm-button:active { background: var(--pressed); background-image: none; }
-.editor-pane .cm-search [name='close'] { position: absolute; top: var(--s2); right: var(--s2); width: 28px; height: 28px; padding: 0; border-radius: var(--r-sm); color: var(--text-muted); font-size: 16px; line-height: 1; }
-.editor-pane .cm-search [name='close']:hover { background: var(--hover); color: var(--text); }
+:is(.editor-pane, .read-find) .cm-textfield { width: 240px; height: 28px; margin: 0; padding: 0 var(--s2); border: 1px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg); color: var(--text); font: inherit; }
+:is(.editor-pane, .read-find) .cm-textfield:focus { outline: none; border-bottom-color: var(--accent); }
+:is(.editor-pane, .read-find) .cm-button { height: 28px; margin: 0; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--control); background-image: none; color: var(--text); font: inherit; }
+:is(.editor-pane, .read-find) .cm-button:hover { background: var(--hover); }
+:is(.editor-pane, .read-find) .cm-button:active { background: var(--pressed); background-image: none; }
+:is(.editor-pane .cm-search, .read-find) [name='close'] { position: absolute; top: var(--s2); right: var(--s2); width: 28px; height: 28px; padding: 0; border-radius: var(--r-sm); color: var(--text-muted); font-size: 16px; line-height: 1; }
+:is(.editor-pane .cm-search, .read-find) [name='close']:hover { background: var(--hover); color: var(--text); }
 .editor-pane .cm-search input[type='checkbox'] { margin: 0; accent-color: var(--accent); }
 .editor-pane .cm-searchMatch { background: var(--match); border-radius: 2px; }
 .editor-pane .cm-searchMatch-selected { background: var(--match-current); }
+
+/* Find in read mode: the same bar, above the note, and its matches as CSS custom highlights (SPEC §5). */
+.read-find { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); padding: 10px 44px 10px var(--s4); border-bottom: 1px solid var(--line); background: var(--chrome); font: var(--fs-ui) var(--font-ui); }
+:root.mica .read-find { background: var(--bg); }
+::highlight(read-find) { background-color: var(--match); }
+::highlight(read-find-current) { background-color: var(--match-current); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -346,7 +352,7 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--line-strong
 .read-view input[type='checkbox']:not(:disabled) { cursor: pointer; }
 
 /* Match count in the find panel (SPEC §5). */
-.editor-pane .cm-search .cm-search-count { display: inline-block; min-width: 4.5em; margin: 0 var(--s2) 0 var(--s1); color: var(--text-muted); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(.editor-pane .cm-search, .read-find) .cm-search-count { display: inline-block; min-width: 4.5em; margin: 0 var(--s2) 0 var(--s1); color: var(--text-muted); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Moving a tab by dragging it (SPEC §4): a 2px marker on the side it lands. */
 .tab.dragging { opacity: 0.6; }
