@@ -53,7 +53,7 @@ The release on 2026-12-27, after the owner's go:
 - The published setup was downloaded and checked: 1,550,489 bytes, FileVersion 1.1.0, and its SHA-256 equals the one GitHub lists for the release file. The Windows files are not code-signed (see *Code signing* under Decisions in force).
 
 On `main` for 1.1.1, merged on 2026-12-27 after the release:
-- The dependency updates: #115 (actions), and the cargo and npm updates together in #147 (the `tauri` crate and `@tauri-apps/api` both go to 2.13). On that branch *Windows run* 52 (`retest: 10 OK`, `owner-rows: 6 OK`), a *Release Windows* build without publish (run 21) and CI passed.
+- The dependency updates: #115 (actions), and the cargo and npm updates together in #147 (the `tauri` crate and `@tauri-apps/api` both go to 2.13). On that branch *Windows run* 52 (`retest: 10 OK`, `owner-rows: 6 OK`), a *Release Windows* build without publish (run 21) and CI passed. After that #148 (`action-gh-release` 3.1.0, first used at the next tag) and #149 (`jsdom` 31, tests only) on green CI.
 - A simplify pass over the code changed since 2026-11-09: one plugin counts the find matches, also for a tab shown again with its panel open, and a successful write ends the save bars in one place.
 
 Checked before the tag on 2026-12-27, on `d641453`, which has the app code of the release:
