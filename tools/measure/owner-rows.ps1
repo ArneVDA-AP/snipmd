@@ -14,13 +14,17 @@
   Each row writes OK, FOUT or SKIPPED with its evidence to <Out>\owner-rows.txt, and window shots next
   to it. The script exits 1 unless every row is OK. It takes the desktop for about 2 minutes, replaces
   the clipboard and closes the browser window it opened. SnipMD must not be running.
+  WebView2 takes the debug port from an environment variable, but ignores that in an elevated process
+  (as on a GitHub runner). There the caller sets the machine policy AdditionalBrowserArguments and
+  passes its port as -DebugPort; see .github/workflows/windows-run.yml.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\measure\owner-rows.ps1 -Exe src-tauri\target\release\snip-md.exe -Out results\windows-ci
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Exe,
-  [Parameter(Mandatory = $true)][string]$Out
+  [Parameter(Mandatory = $true)][string]$Out,
+  [int]$DebugPort = 0
 )
 $ErrorActionPreference = 'Stop'
 $Suite = 'owner-rows'
@@ -43,6 +47,7 @@ public static class Screen2 {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
   public static POINT ToScreen(IntPtr h, double x, double y) {
@@ -56,6 +61,8 @@ public static class Screen2 {
     mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40);
     mouse_event(4, 0, 0, 0, UIntPtr.Zero);
   }
+  /// Windows gives the foreground only to the process of the last input, so this makes an empty mouse move first.
+  public static void Front(IntPtr h) { mouse_event(1, 0, 0, 0, UIntPtr.Zero); SetForegroundWindow(h); }
   /// Clearly red pixels in a part of the window's client area.
   public static int Red(IntPtr h, double x, double y, double w, double ht) {
     var p = ToScreen(h, x, y);
@@ -112,7 +119,7 @@ public static class Cdp {
 '@
 
 # ---- the page ----
-$listener = New-Object System.Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+$listener = New-Object System.Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $DebugPort
 $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
 $script:appEnv['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = "--remote-debugging-port=$port"
 # Its own profile: a WebView2 that already runs on the usual one would refuse other arguments.
@@ -253,7 +260,7 @@ function To-Explorer {
     if (-not $script:explorer) { throw 'Explorer did not open the notes folder' }
   }
   for ($i = 0; $i -lt 20; $i++) {
-    [void][RWin]::SetForegroundWindow([IntPtr]$script:explorer.HWND)
+    [Screen2]::Front([IntPtr]$script:explorer.HWND)
     Start-Sleep -Milliseconds 150
     if ([RWin]::GetForegroundWindow() -eq [IntPtr]$script:explorer.HWND) { Start-Sleep -Milliseconds 1200; return }
   }
