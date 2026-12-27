@@ -91,9 +91,16 @@ jobs:
           set POLICY=HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments
           reg add %POLICY% /v snip-md.exe /t REG_SZ /d "--remote-debugging-port=9333" /f
           powershell -ExecutionPolicy Bypass -File tools/measure/owner-rows.ps1 -Exe src-tauri/target/release/snip-md.exe -Out results/windows-ci -DebugPort 9333 > results\windows-ci\owner-rows.log 2>&1
-          set CODE=%ERRORLEVEL%
+
+      # Its own step, so that it also runs when the step above is cancelled or times out: the smoke test
+      # below must not start an app with an open debug port.
+      - name: Remove the debug port policy
+        if: always()
+        shell: cmd
+        run: |
+          set POLICY=HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments
+          reg query %POLICY% /v snip-md.exe >nul 2>&1 || exit /b 0
           reg delete %POLICY% /v snip-md.exe /f
-          exit /b %CODE%
 
       - name: Clean-install smoke test
         continue-on-error: true

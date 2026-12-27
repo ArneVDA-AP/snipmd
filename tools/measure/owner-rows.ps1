@@ -495,8 +495,14 @@ try {
     Expect ($b.Count -eq 0) "(5) the click on 'knop in link' opens nothing ($($b.Count) browser processes)"
     $script:opened = $b
     if ($b.Count) { return }
-    for ($i = 0; $i -lt 15 -and -not (Page 'return document.activeElement.matches("article.read-view a")'); $i++) { Keys '{TAB}' 120 }
-    Expect (Page 'return document.activeElement.matches("article.read-view a")') "(5) Tab reaches the link (Tab pressed $i times)"
+    # That click left the focus on the link: a click on the first line takes it away, so only Tab can bring it back.
+    $onLink = 'return document.activeElement.matches("article.read-view a")'
+    Click '__t.q("article.read-view li")' -AtEnd
+    if (Page $onLink) { throw 'the focus was on the link before Tab was pressed' }
+    $tabs = 0
+    do { Keys '{TAB}' 120; $tabs++; $there = Page $onLink } until ($there -or $tabs -ge 15)
+    Expect $there "(5) Tab reaches the link (Tab pressed $tabs times)"
+    if (-not $there) { return }
     Keys '{ENTER}' 500
     for ($i = 0; $i -lt 30 -and $b.Count -eq 0; $i++) { Start-Sleep -Milliseconds 500; $b = @(Browsers) }
     $script:opened = $b
