@@ -1,0 +1,39 @@
+00:51:30.104 start 1 of 5: launch
+00:51:36.980 start 1 of 5: ready, closing
+00:51:37.087 start 2 of 5: launch
+00:51:38.334 start 2 of 5: ready, closing
+00:51:38.386 start 3 of 5: launch
+00:51:42.630 start 3 of 5: ready, closing
+00:51:42.689 start 4 of 5: launch
+00:51:43.772 start 4 of 5: ready, closing
+00:51:43.860 start 5 of 5: launch
+00:51:44.956 start 5 of 5: ready, closing
+00:51:45.046 starts done
+00:51:45.143 paste: launch
+00:51:45.691 paste 1 of 3: image to the clipboard
+00:51:46.149 paste 1 of 3: focus
+00:51:46.385 paste 1 of 3: Ctrl+V
+00:51:46.596 paste 2 of 3: image to the clipboard
+00:51:46.824 paste 2 of 3: focus
+00:51:46.997 paste 2 of 3: Ctrl+V
+00:51:47.173 paste 3 of 3: image to the clipboard
+00:51:47.407 paste 3 of 3: focus
+00:51:47.570 paste 3 of 3: Ctrl+V
+00:51:47.783 pastes done, closing
+00:51:49.059 memory: launch with 5 notes
+00:51:50.299 memory: tab 1
+00:51:51.068 memory: tab 2
+00:51:51.848 memory: tab 3
+00:51:52.639 memory: tab 4
+00:51:53.419 memory: tab 5
+00:51:56.583 memory: reading the process counters
+00:51:58.776 memory done, closing
+00:51:58.838 measurements done
+Last start: page / html / script / session / ready (ms from process start) 396.6 / 427.4 / 484.9 / 491.6 / 556.1
+Double-click to typing, first start (ms, in process / from launch) 6287.4 / 6,350
+Double-click to typing, later starts (ms, median in process / from launch) 556.1 / 574
+SnipMD's own start, page to ready (ms, median of all starts) 166.1
+Ctrl+V to 4K screenshot visible (ms, median)               85.9
+Memory, 5 tabs and 20 images (MB, private working set / private bytes) 83.9 / 122.4
+Installer (MB)                                             1.48
+Data and fixtures: C:\Users\runneradmin\AppData\Local\Temp\snipmd-measure-877248ed (delete when done)

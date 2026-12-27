@@ -1,0 +1,29 @@
+SnipMD owner test rows 2026-12-27 00:53:34
+exe: D:\a\snipmd\snipmd\src-tauri\target\release\snip-md.exe (1.1.0)
+data: C:\Users\runneradmin\AppData\Local\Temp\snipmd-owner-rows-85322d99\data
+notes: C:\Users\runneradmin\AppData\Local\Temp\snipmd-owner-rows-85322d99\notes
+seeded session.json: one empty untitled tab (seed-db93ea73), lastFolder = the notes folder
+The numbers in brackets are the steps of the row in the test plan.
+
+FOUT     T5 spell check is off, and a toggle in the command menu
+         error: the page could not be read through debug port 58047: Exception calling "DownloadString" with "1" argument(s): "Unable to connect to the remote server"
+         took 16.8 s
+FOUT     T7 a closed tab does not write itself when its file comes back
+         error: the page could not be read through debug port 58047: Exception calling "DownloadString" with "1" argument(s): "Unable to connect to the remote server"
+         took 23.0 s
+SKIPPED  T7b a closed tab whose file was changed outside SnipMD asks what to keep
+         Explorer did not get the foreground
+         took 3.5 s
+FOUT     T8 find counts once typing pauses
+         error: the page could not be read through debug port 58047: Exception calling "DownloadString" with "1" argument(s): "Unable to connect to the remote server"
+         took 16.7 s
+FOUT     T9 the find bar after a tab switch
+         error: could not make C:\Users\runneradmin\AppData\Local\Temp\snipmd-owner-rows-85322d99\notes\c121r.md the active tab
+         took 3.5 s
+FOUT     T10 controls of the note itself are off in read mode; the app's own work (in part)
+         for the owner: (1) whether the controls look disabled (grey), in owner-rows-T10-1-read.png
+         error: the page could not be read through debug port 58047: Exception calling "DownloadString" with "1" argument(s): "Unable to connect to the remote server"
+         took 17.1 s
+final close: closed
+
+owner-rows: 0 OK, 5 FOUT, 1 SKIPPED
