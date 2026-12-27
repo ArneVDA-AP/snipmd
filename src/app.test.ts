@@ -16,6 +16,7 @@ const m = vi.hoisted(() => {
     newUntitled: fn(),
     openPath: fn(),
     toggleMode: fn(),
+    findInRead: fn(),
     saveTab: fn(),
     saveAs: fn(),
     pickFileToOpen: vi.fn(async () => 'C:/n/picked.md'),
@@ -51,6 +52,7 @@ vi.mock('./ipc', () => ({
 vi.mock('./tabs', () => ({
   activate: m.activate,
   cycle: m.cycle,
+  findInRead: m.findInRead,
   focusActive: m.focusPage,
   getActiveTab: () => m.tabs[0],
   getTabs: () => m.tabs,
@@ -94,7 +96,7 @@ vi.mock('./closedTabs', () => ({ closeTabWithRestore: m.closeTabWithRestore, res
 import { startApp } from './app';
 
 const commands = [
-  m.activate, m.cycle, m.newUntitled, m.openPath, m.toggleMode, m.saveTab, m.saveAs,
+  m.activate, m.cycle, m.newUntitled, m.openPath, m.toggleMode, m.findInRead, m.saveTab, m.saveAs,
   m.pickFileToOpen, m.closeTabWithRestore, m.restoreClosedTab
 ];
 
@@ -237,12 +239,15 @@ describe('titlebar', () => {
 });
 
 describe('find in read mode', () => {
-  it.each([['f'], ['h']])('Ctrl+%s in a read tab goes back to writing first', async (key) => {
+  it.each([
+    ['Ctrl+F in a read tab opens the read view\'s find and stays in reading', 'f', () => m.findInRead],
+    ['Ctrl+H in a read tab goes back to writing first', 'h', () => m.toggleMode]
+  ] as const)('%s', async (_name, key, f) => {
     m.tabs[0].mode = 'read';
     const e = press(key);
     expect(e.defaultPrevented).toBe(true);
     await flush();
-    calledOnly(m.toggleMode);
+    calledOnly(f());
   });
 });
 

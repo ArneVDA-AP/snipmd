@@ -3,7 +3,16 @@
 // writes them.
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin, keymap, type ViewUpdate } from '@codemirror/view';
-import { getSearchQuery, openSearchPanel, search, searchKeymap, searchPanelOpen } from '@codemirror/search';
+import {
+  SearchQuery,
+  closeSearchPanel,
+  getSearchQuery,
+  openSearchPanel,
+  search,
+  searchKeymap,
+  searchPanelOpen,
+  setSearchQuery
+} from '@codemirror/search';
 import { idle, plainField } from '../dom';
 import { getSetting } from '../settings';
 
@@ -19,9 +28,25 @@ export function openFind(view: EditorView, replace: boolean): boolean {
   return true;
 }
 
+/** For a switch to read mode: the open panel's find term, and the panel closes, since find goes along. */
+export function takeFind(view: EditorView): string | undefined {
+  if (!searchPanelOpen(view.state)) return undefined;
+  const term = getSearchQuery(view.state).search;
+  closeSearchPanel(view);
+  return term;
+}
+
+/** The read view's find, taken along to the note: the panel opens on its term, the other options kept. */
+export function putFind(view: EditorView, term: string): void {
+  const old = getSearchQuery(view.state); // before the panel opens, which takes a selection as its term
+  openFind(view, false);
+  view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ ...old, search: term })) });
+  view.dom.querySelector<HTMLInputElement>('.cm-search input[name=search]')?.select();
+}
+
 /** A click on a button or checkbox keeps the focus in the field. WebKit (macOS) gives a clicked
  *  button no focus, so the focus would fall out of the panel and Escape would no longer close it. */
-function keepFocus(panel: HTMLElement): void {
+export function keepFocus(panel: HTMLElement): void {
   panel.addEventListener('mousedown', (e) => {
     if ((e.target as Element).closest('button, label, input[type=checkbox]')) e.preventDefault();
   });
@@ -39,9 +64,18 @@ const panelSetup = EditorView.updateListener.of((u) => {
   if (searchPanelOpen(u.state) && !searchPanelOpen(u.startState)) setUpPanel(u.view);
 });
 
-const COUNT_CAP = 1000;
+export const COUNT_CAP = 1000;
 /** Typing, in the note or in the find field, counts as paused after this long. */
-const PAUSE_MS = 300;
+export const PAUSE_MS = 300;
+
+/** The words of a match count, in both modes: 'N of M' when match `current` (from 1; 0 for none) is
+ *  selected, 'M matches' or 'No matches'. A total past COUNT_CAP reads as "1000+". */
+export function countLabel(total: number, current: number): string {
+  if (!total) return 'No matches';
+  const m = total > COUNT_CAP ? `${COUNT_CAP}+` : String(total);
+  if (current && current <= COUNT_CAP) return `${current} of ${m}`;
+  return `${m} matches`;
+}
 
 /** The text for the count span: 'N of M' when the main selection is a match, 'M matches', 'No matches',
  *  or empty for an empty or invalid query. Stops after COUNT_CAP matches. */
@@ -58,11 +92,7 @@ function countText(state: EditorState): string {
     if (m.from === from && m.to === to) current = total;
     if (total > COUNT_CAP) break;
   }
-  if (!total) return 'No matches';
-  const capped = total > COUNT_CAP;
-  const m = capped ? `${COUNT_CAP}+` : String(total);
-  if (current && current <= COUNT_CAP) return `${current} of ${m}`;
-  return `${m} matches`;
+  return countLabel(total, current);
 }
 
 /**
@@ -102,11 +132,13 @@ const matchCount = ViewPlugin.fromClass(
   }
 );
 
-function addCountSpan(panel: Element): void {
+/** The count's place in a find bar, after its find field. */
+export function addCountSpan(panel: Element): HTMLElement {
   const span = document.createElement('span');
   span.className = 'cm-search-count';
   span.setAttribute('aria-live', 'polite');
   panel.querySelector('input[name=search]')?.after(span);
+  return span;
 }
 
 const PHRASES = {

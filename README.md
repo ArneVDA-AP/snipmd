@@ -32,7 +32,7 @@ Notes are plain Markdown files with an image folder next to them (`labo-04.md` +
 - **Read mode** (`Ctrl+E`) with clickable task boxes and a Copy button on code blocks.
 - **Code highlighting** for JavaScript, TypeScript, JSON, CSS, HTML, Python, Rust, SQL, shell and YAML.
 - **Command menu** (`Ctrl+Shift+P`) for every command and the few options there are.
-- **Find and replace** with a match count, and lists that keep their numbering as you edit.
+- **Find and replace** with a match count (find works in read mode too), and lists that keep their numbering as you edit.
 - **Looks like your system**: light or dark, with Mica behind the tabs on Windows 11.
 - **Snip**, a small crab next to your tabs that walks to the tab where a screenshot lands and claps there, and naps when you do (a friend wakes it). It never asks for anything; switch it off in the command menu.
 
