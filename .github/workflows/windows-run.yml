@@ -78,6 +78,17 @@ jobs:
         run: |
           powershell -ExecutionPolicy Bypass -File tools/measure/retest.ps1 -Exe src-tauri/target/release/snip-md.exe -Out results/windows-ci 2>&1 | Tee-Object results/windows-ci/retest-log.txt
 
+      # Row T5 needs a language that Windows can spell check; a server image can lack the dictionary.
+      - name: English spelling dictionary
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: powershell
+        run: |
+          $name = 'Language.Basic~~~en-US~0.0.1.0'
+          $before = (Get-WindowsCapability -Online -Name $name).State
+          if ($before -ne 'Installed') { $null = Add-WindowsCapability -Online -Name $name }
+          "$name was $before, is $((Get-WindowsCapability -Online -Name $name).State)" | Tee-Object results/windows-ci/spelling.txt
+
       # The script writes results/windows-ci/owner-rows.txt itself. Its console goes to a file, not through
       # a pipe: a pipe ends on a line the app writes to stderr, and stays open as long as the app lives.
       # The policy opens the debug port through which the script reads the page: the runner is elevated,

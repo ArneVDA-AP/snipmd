@@ -61,6 +61,14 @@ public static class Screen2 {
     mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40);
     mouse_event(4, 0, 0, 0, UIntPtr.Zero);
   }
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+  /// Presses these keys one after the other and lets go in the reverse order, as a hand does for a shortcut.
+  public static void Chord(byte[] keys) {
+    foreach (var k in keys) { keybd_event(k, (byte)MapVirtualKey(k, 0), 0, UIntPtr.Zero); Thread.Sleep(30); }
+    Array.Reverse(keys);
+    foreach (var k in keys) { keybd_event(k, (byte)MapVirtualKey(k, 0), 2, UIntPtr.Zero); Thread.Sleep(30); }
+  }
   /// Windows gives the foreground only to the process of the last input, so this makes an empty mouse move first.
   public static void Front(IntPtr h) { mouse_event(1, 0, 0, 0, UIntPtr.Zero); SetForegroundWindow(h); }
   /// Clearly red pixels in a part of the window's client area.
@@ -81,6 +89,18 @@ public static class Screen2 {
     var set = new HashSet<int>(pids); int n = 0;
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (IsWindowVisible(h) && set.Contains((int)p)) n++; return true; }, IntPtr.Zero);
     return n;
+  }
+}
+/// The languages that Windows itself can spell check; the webview uses these.
+public static class Spelling {
+  [ComImport, Guid("8E018A9D-2415-4677-BF08-794EA61F94BB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IFactory { System.Runtime.InteropServices.ComTypes.IEnumString Languages(); }
+  [ComImport, Guid("7AB36653-1796-484B-BDFA-E74F1DB7C1DC")] class Factory { }
+  public static string Languages() {
+    var all = new List<string>(); var one = new string[1];
+    var e = ((IFactory)new Factory()).Languages();
+    while (e.Next(1, one, IntPtr.Zero) == 0) all.Add(one[0]);
+    return string.Join(", ", all);
   }
 }
 /// The least of the DevTools protocol that reads a page: one socket, Runtime.evaluate.
@@ -148,7 +168,7 @@ window.__t = {
 (() => {
   let last = null;
   const add = (kind, text) => __t.log.push({ t: performance.now(), kind, text });
-  addEventListener('keydown', (e) => add('key', e.key), true);
+  addEventListener('keydown', (e) => add('key', (e.ctrlKey ? '^' : '') + (e.shiftKey ? '+' : '') + e.key.toLowerCase()), true);
   for (const type of ['mousemove', 'pointerdown']) addEventListener(type, (e) => (__t.mouse = { x: e.clientX, y: e.clientY }), true);
   new MutationObserver(() => {
     const now = __t.count();
@@ -194,6 +214,19 @@ function Wait-Page([string]$js, [int]$timeoutMs = 5000) {
     Start-Sleep -Milliseconds 100
   } while ($sw.ElapsedMilliseconds -lt $timeoutMs)
   return $null
+}
+
+# A shortcut as real key presses: SendKeys was seen to lose its Ctrl on a runner, which typed a T into the note.
+# The page must have seen it, or what follows would say something about the keys and not about the app.
+$sendKeys = ${function:Keys}
+function Keys([string]$keys, [int]$after = 250) {
+  if ($keys -notmatch '^\^(\+?)([a-z0-9])$') { & $sendKeys $keys $after; return }
+  $vk = [byte[]]@(0x11) + $(if ($Matches[1]) { [byte]0x10 }) + [byte][char]$Matches[2].ToUpper()
+  $from = Page 'return __t.log.length'
+  Focus-Snip
+  [Screen2]::Chord($vk)
+  if (-not (Wait-Page "return __t.log.slice($from).some((e) => e.text === '$keys')" 2000)) { throw "the page did not see the shortcut $keys" }
+  Start-Sleep -Milliseconds $after
 }
 
 # A real click on the middle of the element $el (a page expression), or just after its text with -AtEnd.
@@ -325,6 +358,8 @@ try {
   Start-Seeded
 
   Block 'T5' 'spell check is off, and a toggle in the command menu' @() {
+    $languages = try { [Spelling]::Languages() } catch { "unknown ($($_.Exception.Message))" }
+    Note "Windows can spell check: $languages; the webview's language: $(Page 'return navigator.languages.join(", ")')"
     # Spell check -> its row in the menu before and after Enter; the menu is closed again.
     function Toggle-Spell {
       Keys '^+p' 400; Type-Text 'spell'
@@ -350,6 +385,7 @@ try {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     do { Start-Sleep -Milliseconds 500; $red = Red-In '#editorPane .cm-line' } while ($red -lt 50 -and $sw.ElapsedMilliseconds -lt 15000)
     Shot 'T5-3-on'
+    Note "the note's text has spellcheck=$(Page 'return document.querySelector("#editorPane .cm-content").spellcheck')"
     Expect ($red -ge 50) "(3) red lines under Dutch words: $red red pixels"
     $t = Toggle-Spell
     Expect ($t.after -and $t.after.mark -eq '') '(4) Enter takes the check mark away'
@@ -442,7 +478,7 @@ try {
   Block 'T9' 'the find bar after a tab switch' @() {
     $field = '__t.q(".cm-search input[name=search]")'
     function Webview-Windows { [Screen2]::Windows(@(Get-Process snip-md, msedgewebview2 -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })) }
-    Select-Tab $c121r
+    Select-Tab $c110
     Select-Tab $c122
     $null = Wait-Page 'return __t.count() === "5 matches"' 3000
     $term = Page "const f = $field; return f && f.value"
