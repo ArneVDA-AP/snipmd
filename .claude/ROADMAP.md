@@ -21,7 +21,7 @@ SPEC §13 is built and on `main` (PRs #19, #32, #34, #35); `release-macos.yml` b
 ## 1.1
 `v1.1.0-1` to `v1.1.0-4` are pre-releases; `CHANGELOG.md` says what they add. `v1.1.0-4` (Snip walks to the tab, the wake-up friend) is published with the Windows files and a macOS preview.
 
-The release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags. **The candidate changed after the build of 2026-11-09**: on 2026-12-25 the branch got fixes from the backlog, the spell check toggle and seven reviewed pull requests, and on 2026-12-27 nine pull requests of a contributor (#127 to #130, #134 to #138). That build and the checks done on it no longer cover the release, so the owner test runs on a new build of the new head.
+The release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags. **The candidate changed after the build of 2026-11-09**: on 2026-12-25 the branch got fixes from the backlog, the spell check toggle and seven reviewed pull requests, and on 2026-12-27 nine pull requests of a contributor (#127 to #130, #134 to #138). That build and the checks done on it no longer cover the release, so the release is built and checked on the head after those merges.
 
 Built on 2026-12-25, each with tests; `CHANGELOG.md` says what a user notices:
 - #109: spell check is a toggle, off by default. The dictionary language is still open.
@@ -49,10 +49,13 @@ Merged on 2026-12-27, a contributor's pull requests, each reviewed first:
 **Startup size**: the JS loaded at startup is 40 characters under the 440,000 limit of the build (439,960). The next change to startup code has to make room first.
 
 Open before the 1.1.0 tag:
-1. **A new Windows build of the head of `claude/release-1.1.0`**, and a green *Windows run* on the same head.
-2. **The owner's test, on his PC, on that build**: install it over the installed `1.1.0-4`; the short real-window check of Snip (walk to a tab, nap, the friend, clear of the close button); the hardware checks (display scale 125 % and 150 %, also for #106 item 2, a second monitor, AZERTY) where hardware exists; one day of use, unless he waives it; the budgets in `docs/releasing.md` with `tools\measure\measure.ps1`. The test plan is on the branch `test/w11-20261109` and follows the app code of 2026-12-27. The *Windows run* proves the rows T5 (the default), T7, T7b, T8, T9 and T10 with `tools/measure/owner-rows.ps1` (#141), so they leave his list; T4, the red lines of T5, T6, T6b and the grey look of T10 stay his.
-3. **The owner merges #100 and pushes the tag `v1.1.0`.**
-4. **After the tag**: *Release macOS* with *publish*; the smoke test of the published setup, including the install over `1.0.0` and over `1.1.0-4`; the open Dependabot PRs (#115, #118, #119) go into 1.1.1.
+1. **The owner's go for the publication.** Then #100 is merged with CI green and the tag `v1.1.0` is pushed on that commit.
+2. **After the tag**: *Release macOS* with *publish* on the tag; a check of the published setup (size, hash and FileVersion against the build of the tag); the open Dependabot PRs (#115, #118, #119) go into 1.1.1.
+
+Done for the tag on 2026-12-27, on `d641453`, which has the app code of the release:
+- *Windows run* 51 (`retest: 10 OK`, `owner-rows: 6 OK`), *Release Windows* run 19 and CI passed.
+- The owner installed that build on his PC over `1.1.0-4` with *Do not uninstall*: the exe is 1.1.0 and his four tabs came back.
+- The owner dropped the rest of the hand test plan (see *Owner tests* under Decisions in force). So nobody checked by hand: Snip in the real window, display scale 125 % and 150 %, a second monitor, AZERTY, the day of use, and of the rows T4 to T10: T4, T6, T6b, the red lines of T5 and the grey look of T10. The plan stays on `test/w11-20261109` as a record.
 
 Waiting for the owner's choice; none of these blocks the tag:
 - Accounts and settings: the Apple Developer Program, SignPath, the asset pack, deleting merged branches automatically (#29), the way of working (#22).
@@ -88,6 +91,7 @@ How we work, one line each: what, and why. Autonomous runs add theirs here. Prod
 - **Process records.** Reviews, findings and run args of finished work move to an archive branch at each milestone, not to `main`. Deferred findings become issues. Process output stays out of the code tree.
 - **Test plans** (owner, 2026-10-26). Each step says who does it: the runner (Claude starts a workflow), Claude on the machine with computer use, Claude with one action from the tester (a setting, a prompt, a USB stick), or the tester alone, with the reason. As much as possible goes to the runner and to Claude; the Mac tester works the same way.
 - **thin-* agents.** They stay in `.claude/`, because they are the standard way of working and cloud sessions install them from there.
+- **Owner tests** (owner, 2026-12-27). The owner's hand test before a release is the install over the version he uses. The Windows runner proves the rest (`tools/measure/retest.ps1` and `owner-rows.ps1` in *Windows run*); after a release, daily use and the testers' bug reports find what is left. A long hand test plan does not fit the scope of the app.
 - **Windows testing.** A tester session on the owner's PC tests and reports; the cloud session fixes. That keeps one writer for the code.
 - **Pushing from a cloud session.** `git push` is refused when commits carry the private email; commit with the owner's GitHub noreply address set for that command (`GIT_AUTHOR_EMAIL`/`GIT_COMMITTER_EMAIL`), which is what an API commit would use (autonomous run, 2026-11-01).
 - **Tags.** A cloud session cannot push tags; the owner pushes the tag, and *Release macOS* is then run on it with *publish* for a macOS preview.
