@@ -124,7 +124,10 @@ describe('image links of a note that takes long to parse', () => {
     let now = Date.now();
     clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 2000)); // every step of the parse takes 2 s
   });
-  afterEach(() => clock.mockRestore());
+  afterEach(async () => {
+    clock.mockRestore();
+    await flushDirty(); // a tab left unsaved would be autosaved during a later test
+  });
 
   const firstSave = async (id: string) => {
     await restore(session([tab({ id, content: `${LONG}![a](untitled.assets/s.png)` })]));
