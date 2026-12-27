@@ -21,7 +21,7 @@ SPEC §13 is built and on `main` (PRs #19, #32, #34, #35); `release-macos.yml` b
 ## 1.1
 `v1.1.0-1` to `v1.1.0-4` are pre-releases; `CHANGELOG.md` says what they add. `v1.1.0-4` (Snip walks to the tab, the wake-up friend) is published with the Windows files and a macOS preview.
 
-The release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags. **The candidate changed after the build of 2026-11-09**: on 2026-12-25 the branch got fixes from the backlog, the spell check toggle and seven reviewed pull requests. That build and the checks done on it no longer cover the release, so the owner test runs on a new build of the new head.
+The release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags. **The candidate changed after the build of 2026-11-09**: on 2026-12-25 the branch got fixes from the backlog, the spell check toggle and seven reviewed pull requests, and on 2026-12-27 nine pull requests of a contributor (#127 to #130, #134 to #138). That build and the checks done on it no longer cover the release, so the owner test runs on a new build of the new head.
 
 Built on 2026-12-25, each with tests; `CHANGELOG.md` says what a user notices:
 - #109: spell check is a toggle, off by default. The dictionary language is still open.
@@ -32,17 +32,25 @@ Built on 2026-12-25, each with tests; `CHANGELOG.md` says what a user notices:
 
 Merged on 2026-12-25, each reviewed and tested first:
 - #110: spell check off, now the default of the toggle.
-- #120: an image lands where the paste or drop was; closes #28. Left: two or three images pasted within one save can change order when typing goes on at the end of the same line.
+- #120: an image lands where the paste or drop was; closes #28.
 - #121: a closed tab's refused write is not sent again; closes #107 and that point of #39.
 - #122 and #125: the find count waits for a pause in typing (#98 item 3) and survives a tab switch.
-- #123: a note's own form controls are disabled in read mode (#98 item 5). Left: a button inside a link no longer opens the link with the mouse; the keyboard still does.
+- #123: a note's own form controls are disabled in read mode (#98 item 5).
 - #124: `..` stops at the root of a network share (#98 item 6). Left: the `C:foo` and `\\?\` spellings.
 
-**Startup size**: the JS loaded at startup is about 50 bytes under the 440,000-byte limit of the build. The next change to startup code has to make room first.
+Merged on 2026-12-27, a contributor's pull requests, each reviewed first:
+- #134: after a first save or Save As of a very long note, all image links are updated.
+- #135: Snip stops where it is when it reacts to something in a tab scrolled out of view, or without a tab.
+- #136: in read mode a click on a disabled control inside a link opens the link. This closes what #123 left.
+- #137: on macOS with a Retina screen a dropped image lands under the pointer.
+- #138: images pasted or dropped quickly on one line keep their order. This closes what #120 left. Left, from reading the code: undo and redo of a landed image while a later one is still saving, or deleting all text of the line meanwhile, can still swap them.
+- #127 to #130, tests only: the core tests remove their temp folders (the second point of #29); the editor tests of `mdStyle`, `lists` and `links` run with a clock that stands still; the integration test of find removes its stubs also when it fails; Snip has tests for the length of a walk, the glance and switching it off (part of #98 item 7).
+
+**Startup size**: the JS loaded at startup is 40 characters under the 440,000 limit of the build (439,960). The next change to startup code has to make room first.
 
 Open before the 1.1.0 tag:
 1. **A new Windows build of the head of `claude/release-1.1.0`**, and a green *Windows run* on the same head.
-2. **The owner's test, on his PC, on that build**: install it over the installed `1.1.0-4`; the short real-window check of Snip (walk to a tab, nap, the friend, clear of the close button); the hardware checks (display scale 125 % and 150 %, also for #106 item 2, a second monitor, AZERTY) where hardware exists; one day of use, unless he waives it; the budgets in `docs/releasing.md` with `tools\measure\measure.ps1`. The test plan is on the branch test/w11-20261109; it was written before the changes of 2026-12-25.
+2. **The owner's test, on his PC, on that build**: install it over the installed `1.1.0-4`; the short real-window check of Snip (walk to a tab, nap, the friend, clear of the close button); the hardware checks (display scale 125 % and 150 %, also for #106 item 2, a second monitor, AZERTY) where hardware exists; one day of use, unless he waives it; the budgets in `docs/releasing.md` with `tools\measure\measure.ps1`. The test plan is on the branch `test/w11-20261109` and follows the app code of 2026-12-27. The *Windows run* proves the rows T5 (the default), T7, T7b, T8, T9 and T10 with `tools/measure/owner-rows.ps1` (#141), so they leave his list; T4, the red lines of T5, T6, T6b and the grey look of T10 stay his.
 3. **The owner merges #100 and pushes the tag `v1.1.0`.**
 4. **After the tag**: *Release macOS* with *publish*; the smoke test of the published setup, including the install over `1.0.0` and over `1.1.0-4`; the open Dependabot PRs (#115, #118, #119) go into 1.1.1.
 
@@ -51,8 +59,8 @@ Waiting for the owner's choice; none of these blocks the tag:
 - Product: a notice about a newer version (#51) and with it the setup page (#74); plugins or core (#81, with #58 and #82 to #91); renaming from the tab (#59); a permission for the window title (#53); whether #54, #55 and #56 still belong to SnipMD; which of #93, #94 and #95 comes first; the native-core research (#99); the spell check language (#109); a `.markdown` name in the first-save bar (#98 item 4); what Snip does when its tab closes or moves, whether its friend turns round, and how long the friend's walk may take (#106 items 3, 4 and 6).
 - Files and data: the size from which a file is refused, mixed line endings, closed untitled tabs that age out, nested lists that are slow in read mode (#39); an empty file after a failed first save, a note that is a link, access rights and the visible `.tmp`, a drive that is missing at start, old sessions without a stamp, a clock far ahead, images in a "(closed)" copy (#25); performance (#26).
 - *Other folder…* in the first-save bar (#80): not built. Removing it also takes the native dialog, and the overwrite of an existing file, away from Save As of an untitled tab, and the folder picker on macOS is unchecked.
-- Buildable, for 1.1.1 if he wants them: the snapshot during a reopen and commands on non-Latin layouts (#39), the button order in the restore bar and the other structure items (#27), temp folders of the core tests (#29), the remaining test gaps (#98 item 7).
-- A known chance failure: the test "marks fenced code lines with first and last, and nothing around them" (`src/editor/mdStyle.test.ts`) can fail on a loaded machine, also in CI, because CodeMirror stops the first parse of a note after 20 ms. The fix is a fixed clock in that test.
+- Buildable, for 1.1.1 if he wants them: the snapshot during a reopen and commands on non-Latin layouts (#39), the button order in the restore bar and the other structure items (#27), the remaining test gaps (#98 item 7: a change of the display scale, and a tab that closes or moves during a walk).
+- A known chance failure, only under a much heavier load (250 ms per look at the clock): 8 tests of the task boxes (`tasks.test.ts` and `render.test.ts`) fail, because that code gives up after 200 ms on purpose.
 
 The records of the 2026-11-09 run (plans, reviews, the headless traces and screenshots, the runner logs) are on `archive/1.1-process` under `review/release-1.1.0-rc/` and `findings/release-1.1.0-rc/`.
 
