@@ -102,6 +102,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
   - Clipboard has text (any `text/plain`) → paste text. Copying from Excel, Word or a browser pastes text, even though those apps also put an image on the clipboard.
   - Clipboard has only an image → save it and insert the link on its own line below the cursor; cursor moves to the line after. In the middle of a note that is a new empty line, so typing never joins the next paragraph.
   - The image belongs where the cursor was at the paste, also when typing goes on while it saves: on an empty line it goes above the text typed there meanwhile. A cursor that went on to another line stays there.
+  - Images pasted or dropped on the same line while others still save stand below it in the order they were pasted, whichever save ends first.
   - `Ctrl+Shift+V` → always plain text.
 - **Drag and drop**: an image file dropped on the editor is copied into the note's image folder and inserted at the drop position, which moves along with edits made while it is copied. A dropped `.md` file opens in a tab.
 - **Transfer**: image bytes go to Rust as a raw binary IPC body, never as a JSON number array.
