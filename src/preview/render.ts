@@ -140,7 +140,8 @@ export async function renderRead(tabId: string, content: string, opts: Readonly<
   });
   const article = document.createElement('article');
   article.className = 'read-view';
-  article.append(purify.sanitize(await marked.parse(content), SANITIZE));
+  // DOMPurify gives null only for input it cannot parse (malformed XHTML); the read view is then empty.
+  article.append(purify.sanitize(await marked.parse(content), SANITIZE) ?? '');
   article.querySelectorAll<HTMLImageElement>('img[data-own]').forEach((img) => {
     const url = own[Number(img.dataset.own)];
     if (url === undefined) img.remove();
