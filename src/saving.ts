@@ -20,12 +20,6 @@ const AUTOSAVE_MS = 1000;
 const errorKey = (id: string): string => `save:${id}`;
 const imagesKey = (id: string): string => `images:${id}`;
 
-/** The note is on disk: ends the bar of a failed save, and the one closedTabs.ts shows for a close that could not write. */
-function clearSaveBars(id: string): void {
-  clearInfo(errorKey(id));
-  clearInfo(`unsaved:${id}`);
-}
-
 /**
  * One note write, marked for the external-change watch. With `expected`, a file that is not what the
  * tab expects is not written: the watch is told and null comes back.
@@ -36,6 +30,9 @@ async function writeFile(tab: TabState, path: string, text: string, format: Text
     const out = await writeNote(path, text, format, expected);
     if ('written' in out) {
       petMoment('saved'); // only a write: a reload from disk is not the user's save (SPEC §4)
+      // The note is on disk: ends the bar of a failed save, and the one closedTabs.ts shows for a close that could not write.
+      clearInfo(errorKey(tab.id));
+      clearInfo(`unsaved:${tab.id}`);
       return out.written;
     }
     handleRefusedWrite(tab.id, out.changed);
@@ -64,7 +61,6 @@ function writeTab(tab: TabState): Promise<boolean> {
       if (!stamp) return false;
       // A Save As that switched the tab meanwhile owns its stamp now; this write was to the old file.
       if (tab.filePath === path) markSaved(tab.id, { text, stamp });
-      clearSaveBars(tab.id);
       return true;
     } catch (err) {
       showError(`save ${tab.title}`, err, errorKey(tab.id));
@@ -111,7 +107,6 @@ async function firstSave(tab: TabState): Promise<boolean> {
     if (!stamp) return false;
     markSaved(tab.id, { text, stamp, path: target });
     setLastFolder(dirname(target));
-    clearSaveBars(tab.id);
   } catch (err) {
     showError(`${step} ${tab.title}`, err, errorKey(tab.id));
     return false;
@@ -167,7 +162,6 @@ async function copyTo(tab: TabState, old: string): Promise<boolean> {
     markSaved(tab.id, { text, stamp, path: target });
     resolveConflict(tab.id); // the new file has no outside change to settle
     setLastFolder(dirname(target));
-    clearSaveBars(tab.id);
     return true;
   } catch (err) {
     showError(`${step} ${tab.title}`, err, errorKey(tab.id));

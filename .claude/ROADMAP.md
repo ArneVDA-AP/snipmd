@@ -46,13 +46,15 @@ Merged on 2026-12-27, a contributor's pull requests, each reviewed first:
 - #138: images pasted or dropped quickly on one line keep their order. This closes what #120 left. Left, from reading the code: undo and redo of a landed image while a later one is still saving, or deleting all text of the line meanwhile, can still swap them.
 - #127 to #130, tests only: the core tests remove their temp folders (the second point of #29); the editor tests of `mdStyle`, `lists` and `links` run with a clock that stands still; the integration test of find removes its stubs also when it fails; Snip has tests for the length of a walk, the glance and switching it off (part of #98 item 7).
 
-**Startup size**: the JS loaded at startup is 40 characters under the 440,000 limit of the build (439,960). The next change to startup code has to make room first.
+**Startup size**: the JS loaded at startup is 1,244 characters under the 440,000 limit of the build (438,756). `@codemirror/view` stays at 6.43.14, pinned and skipped by Dependabot: 6.44 adds 5,029 characters, which does not fit. A change to startup code that needs more than the margin has to make room first.
 
 The release on 2026-12-27, after the owner's go:
 - #100 was merged with CI green and the tag pushed on the merge commit. *Release Windows* run 20 built and published the three Windows files. *Release macOS* run 11 with *publish* added the preview `.dmg`; its build job with the acceptance probes passed.
 - The published setup was downloaded and checked: 1,550,489 bytes, FileVersion 1.1.0, and its SHA-256 equals the one GitHub lists for the release file. The Windows files are not code-signed (see *Code signing* under Decisions in force).
 
-Open for 1.1.1: the Dependabot PRs (#115, #118, #119).
+On `main` for 1.1.1, merged on 2026-12-27 after the release:
+- The dependency updates: #115 (actions), and the cargo and npm updates together in #147 (the `tauri` crate and `@tauri-apps/api` both go to 2.13). On that branch *Windows run* 52 (`retest: 10 OK`, `owner-rows: 6 OK`), a *Release Windows* build without publish (run 21) and CI passed. After that #148 (`action-gh-release` 3.1.0, first used at the next tag) and #149 (`jsdom` 31, tests only) on green CI.
+- A simplify pass over the code changed since 2026-11-09: one plugin counts the find matches, also for a tab shown again with its panel open, and a successful write ends the save bars in one place.
 
 Checked before the tag on 2026-12-27, on `d641453`, which has the app code of the release:
 - *Windows run* 51 (`retest: 10 OK`, `owner-rows: 6 OK`), *Release Windows* run 19 and CI passed.
@@ -60,6 +62,7 @@ Checked before the tag on 2026-12-27, on `d641453`, which has the app code of th
 - The owner dropped the rest of the hand test plan (see *Owner tests* under Decisions in force). So nobody checked by hand: Snip in the real window, display scale 125 % and 150 %, a second monitor, AZERTY, the day of use, and of the rows T4 to T10: T4, T6, T6b, the red lines of T5 and the grey look of T10. The plan stays on `test/w11-20261109` as a record.
 
 Waiting for the owner's choice:
+- The startup budget: make room in the startup code for `@codemirror/view` 6.44 and later, or change the 440,000 limit in `vite.config.ts`.
 - Accounts and settings: the Apple Developer Program, SignPath, the asset pack, deleting merged branches automatically (#29), the way of working (#22).
 - Product: a notice about a newer version (#51) and with it the setup page (#74); plugins or core (#81, with #58 and #82 to #91); renaming from the tab (#59); a permission for the window title (#53); whether #54, #55 and #56 still belong to SnipMD; which of #93, #94 and #95 comes first; the native-core research (#99); the spell check language (#109); a `.markdown` name in the first-save bar (#98 item 4); what Snip does when its tab closes or moves, whether its friend turns round, and how long the friend's walk may take (#106 items 3, 4 and 6).
 - Files and data: the size from which a file is refused, mixed line endings, closed untitled tabs that age out, nested lists that are slow in read mode (#39); an empty file after a failed first save, a note that is a link, access rights and the visible `.tmp`, a drive that is missing at start, old sessions without a stamp, a clock far ahead, images in a "(closed)" copy (#25); performance (#26).

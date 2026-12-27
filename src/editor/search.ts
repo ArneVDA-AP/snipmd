@@ -39,25 +39,6 @@ const panelSetup = EditorView.updateListener.of((u) => {
   if (searchPanelOpen(u.state) && !searchPanelOpen(u.startState)) setUpPanel(u.view);
 });
 
-/**
- * A tab shown again with its panel open: the view builds the panel anew, without an update that opens it.
- * Comes after `search()` in the extensions, so the panel is there when this is made.
- */
-const panelRestore = ViewPlugin.fromClass(
-  class {
-    cancel: (() => void) | undefined;
-    constructor(view: EditorView) {
-      if (!searchPanelOpen(view.state)) return;
-      setUpPanel(view);
-      const span = view.dom.querySelector('.cm-search .cm-search-count');
-      if (span) this.cancel = idle(() => (span.textContent = countText(view.state)));
-    }
-    destroy(): void {
-      this.cancel?.();
-    }
-  }
-);
-
 const COUNT_CAP = 1000;
 /** Typing, in the note or in the find field, counts as paused after this long. */
 const PAUSE_MS = 300;
@@ -87,11 +68,17 @@ function countText(state: EditorState): string {
 /**
  * Counts matches while the panel is open, never inside the update itself: after typing once it pauses
  * (SPEC §5), since a count scans the whole note, and otherwise (opened, next match) when idle.
+ * Comes after `search()` in the extensions, so the panel is there when this is made.
  */
 const matchCount = ViewPlugin.fromClass(
   class {
     cancel: (() => void) | null = null;
-    constructor(readonly view: EditorView) {}
+    constructor(readonly view: EditorView) {
+      // A tab shown again with its panel open: the view builds the panel anew, without an update that opens it.
+      if (!searchPanelOpen(view.state)) return;
+      setUpPanel(view);
+      this.cancel = idle(() => this.count());
+    }
     update(u: ViewUpdate): void {
       if (!searchPanelOpen(u.state)) return;
       const opened = !searchPanelOpen(u.startState);
@@ -140,7 +127,6 @@ export function findExtension(): Extension {
   return [
     search({ top: true }),
     panelSetup,
-    panelRestore,
     matchCount,
     EditorState.phrases.of(PHRASES),
     // Replace is Cmd+Option+F on macOS, where Cmd+H hides the app (SPEC §13).
