@@ -158,9 +158,13 @@ function place(crab: Crab, x: number, face: 1 | -1): void {
   Object.assign(crab, { x, face, walking: false });
 }
 
-/** Turns a crab that stands still; one that walks keeps looking where it goes. */
+/** Where `crab` is now: on a walk, the last cell its keyframes reached. */
+const reached = ({ walking, walker, path, x }: Crab) =>
+  walking ? path.filter((k) => k.offset <= (walker?.effect?.getComputedTiming().progress ?? 1)).at(-1)!.x : x;
+
+/** Turns a crab where it is. One still walking stops there: its walk was for a moment that a newer one replaced. */
 function turn(crab: Crab, face: 1 | -1): void {
-  if (!crab.walking && crab.face !== face) place(crab, crab.x, face);
+  if (crab.walking || crab.face !== face) place(crab, reached(crab), face);
 }
 
 /** Sine in-out, inverted: when a walk from standing gets to `p` of the way: slow to start, slow to stop. */
@@ -168,16 +172,11 @@ const easeAt = (p: number) => Math.acos(1 - 2 * p) / Math.PI;
 
 /**
  * Walks `crab` sideways to `to`, one cell per step, looking where it goes: slow to start, quicker in
- * the middle, slowing to stop. Resolves when it arrives or a newer walk took over.
+ * the middle, slowing to stop. Resolves when it arrives or is cut.
  */
 async function walk(crab: Crab, to: number): Promise<void> {
   const cell = cellPx();
-  let at = crab.x;
-  if (crab.walker && crab.walking) {
-    // A cut walk: start from the last cell its keyframes reached; cancelling it ends its walk.
-    const t = crab.walker.effect?.getComputedTiming().progress ?? 1;
-    at = crab.path.filter((k) => k.offset <= t).at(-1)!.x;
-  }
+  const at = reached(crab); // read before the cancel, which ends a walk under way
   crab.walker?.cancel();
   const steps = Math.max(1, Math.round(Math.abs(to - at) / cell));
   const face = to > at ? -1 : to < at ? 1 : crab.face;
@@ -193,7 +192,7 @@ async function walk(crab: Crab, to: number): Promise<void> {
     await a.finished;
     crab.walking = false;
   } catch {
-    // cancelled by a newer walk, which owns the crab now
+    // cancelled by a newer walk or a still placement, which owns the crab now
   }
 }
 
@@ -230,7 +229,7 @@ async function visitTab(moment: Exclude<Moment, 'saved'>, tab: string | undefine
   // Only a newer moment cuts Snip's walk, and that one bumped `visit`.
   if (to !== undefined && (to !== snip.x || snip.walking)) await walk(snip, to);
   if (me !== visit) return;
-  turn(snip, 1);
+  turn(snip, 1); // without a spot to walk to, this also ends a walk under way
   show(moment);
   const { ms, runs } = TIMING[moment];
   backTimer = setTimeout(async () => {
