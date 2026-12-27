@@ -19,9 +19,9 @@ SPEC §13 is built and on `main` (PRs #19, #32, #34, #35); `release-macos.yml` b
 - **Signing.** No Apple Developer account yet, so builds are ad-hoc signed and need the first-start steps in `docs/install-macos.md`. Signing and notarization are wired in `release-macos.yml` behind secrets.
 
 ## 1.1
-`v1.1.0-1` to `v1.1.0-4` are pre-releases; `CHANGELOG.md` says what they add. `v1.1.0-4` (Snip walks to the tab, the wake-up friend) is published with the Windows files and a macOS preview.
+Published 2026-12-27 from the tag `v1.1.0` on `d745da5`, the merge of #100 into `main`: the Windows installer, MSI and portable exe, and a macOS preview (`SnipMD_1.1.0_universal.preview.dmg`, ad-hoc signed). `CHANGELOG.md` says what it adds. `v1.1.0-1` to `v1.1.0-4` were its pre-releases.
 
-The release-candidate PR #100 on `claude/release-1.1.0` holds the version, the CHANGELOG section and the fixes; the owner merges it and tags. **The candidate changed after the build of 2026-11-09**: on 2026-12-25 the branch got fixes from the backlog, the spell check toggle and seven reviewed pull requests, and on 2026-12-27 nine pull requests of a contributor (#127 to #130, #134 to #138). That build and the checks done on it no longer cover the release, so the release is built and checked on the head after those merges.
+After the build of 2026-11-09 the release branch got, on 2026-12-25, fixes from the backlog, the spell check toggle and seven reviewed pull requests, and on 2026-12-27 nine pull requests of a contributor (#127 to #130, #134 to #138). The release was built and checked on the head after those merges.
 
 Built on 2026-12-25, each with tests; `CHANGELOG.md` says what a user notices:
 - #109: spell check is a toggle, off by default. The dictionary language is still open.
@@ -48,16 +48,18 @@ Merged on 2026-12-27, a contributor's pull requests, each reviewed first:
 
 **Startup size**: the JS loaded at startup is 40 characters under the 440,000 limit of the build (439,960). The next change to startup code has to make room first.
 
-Open before the 1.1.0 tag:
-1. **The owner's go for the publication.** Then #100 is merged with CI green and the tag `v1.1.0` is pushed on that commit.
-2. **After the tag**: *Release macOS* with *publish* on the tag; a check of the published setup (size, hash and FileVersion against the build of the tag); the open Dependabot PRs (#115, #118, #119) go into 1.1.1.
+The release on 2026-12-27, after the owner's go:
+- #100 was merged with CI green and the tag pushed on the merge commit. *Release Windows* run 20 built and published the three Windows files. *Release macOS* run 11 with *publish* added the preview `.dmg`; its build job with the acceptance probes passed.
+- The published setup was downloaded and checked: 1,550,489 bytes, FileVersion 1.1.0, and its SHA-256 equals the one GitHub lists for the release file. The Windows files are not code-signed (see *Code signing* under Decisions in force).
 
-Done for the tag on 2026-12-27, on `d641453`, which has the app code of the release:
+Open for 1.1.1: the Dependabot PRs (#115, #118, #119).
+
+Checked before the tag on 2026-12-27, on `d641453`, which has the app code of the release:
 - *Windows run* 51 (`retest: 10 OK`, `owner-rows: 6 OK`), *Release Windows* run 19 and CI passed.
-- The owner installed that build on his PC over `1.1.0-4` with *Do not uninstall*: the exe is 1.1.0 and his four tabs came back.
+- The owner installed that build on his PC over `1.1.0-4` with *Do not uninstall*: the exe is 1.1.0 and his four tabs came back. He has not installed the published build, which is a new build of the same code.
 - The owner dropped the rest of the hand test plan (see *Owner tests* under Decisions in force). So nobody checked by hand: Snip in the real window, display scale 125 % and 150 %, a second monitor, AZERTY, the day of use, and of the rows T4 to T10: T4, T6, T6b, the red lines of T5 and the grey look of T10. The plan stays on `test/w11-20261109` as a record.
 
-Waiting for the owner's choice; none of these blocks the tag:
+Waiting for the owner's choice:
 - Accounts and settings: the Apple Developer Program, SignPath, the asset pack, deleting merged branches automatically (#29), the way of working (#22).
 - Product: a notice about a newer version (#51) and with it the setup page (#74); plugins or core (#81, with #58 and #82 to #91); renaming from the tab (#59); a permission for the window title (#53); whether #54, #55 and #56 still belong to SnipMD; which of #93, #94 and #95 comes first; the native-core research (#99); the spell check language (#109); a `.markdown` name in the first-save bar (#98 item 4); what Snip does when its tab closes or moves, whether its friend turns round, and how long the friend's walk may take (#106 items 3, 4 and 6).
 - Files and data: the size from which a file is refused, mixed line endings, closed untitled tabs that age out, nested lists that are slow in read mode (#39); an empty file after a failed first save, a note that is a link, access rights and the visible `.tmp`, a drive that is missing at start, old sessions without a stamp, a clock far ahead, images in a "(closed)" copy (#25); performance (#26).
@@ -94,15 +96,12 @@ How we work, one line each: what, and why. Autonomous runs add theirs here. Prod
 - **Owner tests** (owner, 2026-12-27). The owner's hand test before a release is the install over the version he uses. The Windows runner proves the rest (`tools/measure/retest.ps1` and `owner-rows.ps1` in *Windows run*); after a release, daily use and the testers' bug reports find what is left. A long hand test plan does not fit the scope of the app.
 - **Windows testing.** A tester session on the owner's PC tests and reports; the cloud session fixes. That keeps one writer for the code.
 - **Pushing from a cloud session.** `git push` is refused when commits carry the private email; commit with the owner's GitHub noreply address set for that command (`GIT_AUTHOR_EMAIL`/`GIT_COMMITTER_EMAIL`), which is what an API commit would use (autonomous run, 2026-11-01).
-- **Tags.** A cloud session cannot push tags; the owner pushes the tag, and *Release macOS* is then run on it with *publish* for a macOS preview.
+- **Tags.** A cloud session cannot push tags. A session on the owner's PC pushes the tag once the owner has given his go for that release (owner, 2026-12-27, for `v1.1.0`), and *Release macOS* is then run on it with *publish* for a macOS preview.
 - **Hygiene pass.** Before each release, a repo-wide pass checks for internal references and comments that no longer match the code. It also checks the docs against the code and lists dead exports; exports only tests import stay as test seams (autonomous run, 2026-11-01).
 - **Code signing** (owner, 2026-10-24). The owner applies to SignPath Foundation for Windows. The Apple Developer Program ($99 a year) is the owner's call; until then macOS stays a preview.
-- **Dependabot freeze** (session, 2026-11-09). Dependency PRs wait until the 1.1.0 tag and go into 1.1.1. The tested build is then the released build.
+- **Dependabot** (session, 2026-11-09). Dependency PRs waited for the 1.1.0 tag, so that the tested build was the released build. They go into 1.1.1.
 - **Test approach for Snip** (session, 2026-11-09). A headless demo and the runner screenshots cover the walk and nap states; the owner does a short real-window check only; computer use on the owner's PC only per block and with his go-ahead each time. This keeps the owner's time short and his desktop under his control.
 - **Saving and closed-tab scenarios** (session, 2026-11-09). They run as a runner script (`tools/measure/retest.ps1`, PR #108) inside *Windows run*; run 42553525549 on 955a918 gave 10 OK, and a FOUT turns the run red. The owner's screen covers only the rows the script cannot drive (the file dialogs and *Keep mine*). This keeps the check repeatable.
-- **Install route for the test** (session, 2026-11-09). The installed `1.1.0-4` goes to the candidate directly, with "Do not uninstall". The owner's PC has had `1.1.0-4` since 2026-10-27 (the exe's version; a registry read from a session shell showed a stale `1.1.0-3`), so the update step of the October plan is already done.
 - **Asset pack** (session, 2026-11-09). The untracked `assets/snipmd-asset-pack/` folder is the owner's choice after 1.1.0; it is not part of the release. The release holds only what was tested.
-- **One day of use** (session, 2026-11-09). T3 gates the tag unless the owner waives it. Use over a day shows what a short check cannot.
-- **Version 1.1.0** (autonomous run, 2026-12-25). The version stays 1.1.0 after the new work, because no `v1.1.0` tag exists and nothing was released under that number.
 - **Outside pull requests** (autonomous run, 2026-12-25). They are merged into the release branch with a merge commit, so the contributor's commits and name stay in the history and `main` gets nothing before the owner's test.
 - **Pull requests that wait for the owner** (autonomous run, 2026-12-25). A PR with dependency, CI, install-script or permission changes is not merged without him, because such a change can run code or widen access beyond what a review of the diff can show.
