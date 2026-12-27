@@ -2,6 +2,16 @@
 
 All notable changes to SnipMD. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-28
+
+### Added
+- Find in read mode: `Ctrl+F` opens a find bar over the rendered note, with Next, Previous and the match count. Every match is marked, the selected one more strongly. On macOS before 14.2 the matches are not marked; the count and going to a match work.
+- An open find goes along when you switch between writing and reading with `Ctrl+E`: the other mode searches the same text. A find that is closed opens nothing.
+
+### Changed
+- `Ctrl+F` in read mode no longer switches to writing. `Ctrl+H` (replace) still does, because it changes the note.
+- Updated dependencies, among them Tauri 2.13, marked 18.4 and DOMPurify 3.5.
+
 ## [1.1.0] - 2026-12-27
 
 Everything new since 1.0.0. The pre-releases below were steps on the way for the Windows and Mac tests.
@@ -124,6 +134,7 @@ The first full release. It replaces the 0.1.0 prototype; open tabs and untitled 
 ## [0.1.0] - 2026-10-17
 Prototype.
 
+[1.1.1]: https://github.com/ArneVDA-AP/snipmd/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/ArneVDA-AP/snipmd/compare/v1.0.0...v1.1.0
 [1.1.0-4]: https://github.com/ArneVDA-AP/snipmd/compare/v1.1.0-3...v1.1.0-4
 [1.1.0-3]: https://github.com/ArneVDA-AP/snipmd/compare/v1.1.0-2...v1.1.0-3
