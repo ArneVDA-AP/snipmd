@@ -112,7 +112,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 - **Save As** of a disk note (`Ctrl+Shift+S`): copy the image folder to `<new-stem>.assets/` (never overwriting a file there) and rewrite links; the tab continues as the new note. Save As keeps the original note and folder intact, also in the same folder.
 - **One tab per note**: a first save or Save As never takes the path of a note open in another tab, or one another tab is saving to; the info bar says which of the two and the tab stays as it was. A closed tab may hold it: reopening it shows the open tab, and its unsaved text opens as a read-only copy. A session with two open tabs on one path comes back with the first of them; unsaved text of the other that differs opens as a read-only copy too.
 - **Rename** in v1 is Save As to the same folder; SnipMD never deletes the old note or its images. The user removes them in Explorer.
-- Only links that start with the exact old prefix are rewritten.
+- Only links that start with the exact old prefix are rewritten, and all of them, however long the note is: the window waits while a very long note is read for its links.
 
 ### 6.5 Cleanup
 - Only at startup. Only inside `%APPDATA%/com.snipmd.desktop/scratch/`. Never touches image folders next to disk notes.
