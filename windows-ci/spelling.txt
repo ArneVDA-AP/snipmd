@@ -1,0 +1,294 @@
+edge policies:
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Cryptography
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Cryptography\Configuration
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Cryptography\Configuration\SSL
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Cryptography\Configuration\SSL\00010002
+    Functions    REG_SZ    TLS_AES_256_GCM_SHA384,TLS_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256,TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384,TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256
+    EccCurves    REG_MULTI_SZ    NistP384\0NistP256
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Internet Explorer
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Internet Explorer\Main
+    (Default)    REG_DWORD    0x1
+    DisableFirstRunCustomize    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\MRT
+    DontOfferThroughWUAU    REG_DWORD    0x1
+    DontReportInfectionInformation    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\MSDeploy
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\MSDeploy\3
+    (Default)    REG_SZ    
+    EnableTelemetry    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\PeerDist
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SQMClient
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SQMClient\Windows
+    CEIPEnable    REG_DWORD    0x0
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\AuthRoot
+    DisableRootAutoUpdate    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\CA
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\CA\Certificates
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\CA\CRLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\CA\CTLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\Disallowed
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\Disallowed\Certificates
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\Disallowed\CRLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\Disallowed\CTLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\Root
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\Root\Certificates
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\Root\CRLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\Root\CTLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\trust
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\trust\Certificates
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\trust\CRLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\trust\CTLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\TrustedPeople
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\TrustedPeople\Certificates
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\TrustedPeople\CRLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\TrustedPeople\CTLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\TrustedPublisher
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\TrustedPublisher\Certificates
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\TrustedPublisher\CRLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\SystemCertificates\TrustedPublisher\CTLs
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\TPM
+    OSManagedAuthLevel    REG_DWORD    0x5
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\VisualStudio
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\VisualStudio\Setup
+    KeepDownloadedPayloads    REG_DWORD    0x0
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\AppCompat
+    AITEnable    REG_DWORD    0x0
+    DisableUAR    REG_DWORD    0x1
+    DisableInventory    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\Appx
+    MdmHosts    REG_SZ    ^(?:[^\/]*)\.MANAGE[^\.]*\.(MICROSOFT\.(COM|US)|MICROSOFTONLINE\.CN)$
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\BITS
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\Bowser
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\CurrentVersion
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\CurrentVersion\Internet Settings
+    CallLegacyWCMPolicies    REG_DWORD    0x0
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\CurrentVersion\Internet Settings\Cache
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\DataCollection
+    AllowTelemetry    REG_DWORD    0x0
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\EnhancedStorageDevices
+    TCGSecurityActivationDisabled    REG_DWORD    0x0
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\Explorer
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\IPSec
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\IPSec\Policy
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\IPSec\Policy\Local
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\Network Connections
+    NC_PersonalFirewallConfig    REG_DWORD    0x0
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\NetworkConnectivityStatusIndicator
+    (Default)    REG_SZ    
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\NetworkProvider
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\NetworkProvider\HardenedPaths
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\safer
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\safer\codeidentifiers
+    authenticodeenabled    REG_DWORD    0x0
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\SettingSync
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\Task Scheduler
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\Task Scheduler\Maintenance
+    Activation Boundary    REG_SZ    2000-01-01T02:00:00
+    Random Delay    REG_SZ    PT4H
+    Randomized    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\WcmSvc
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\WcmSvc\GroupPolicy
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\WcmSvc\Local
+    WCMPresent    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\Windows Search
+    AllowCortana    REG_DWORD    0x0
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\WindowsUpdate
+    DoNotConnectToWindowsUpdateInternetLocations    REG_DWORD    0x1
+    DisableWindowsUpdateAccess    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\WindowsUpdate\AU
+    AUOptions    REG_DWORD    0x4
+    NoAutoUpdate    REG_DWORD    0x0
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\WorkplaceJoin
+    (Default)    REG_SZ    
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\WSDAPI
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\WSDAPI\Discovery Proxies
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows Advanced Threat Protection
+    ForceDefenderPassiveMode    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows NT
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows NT\Terminal Services
+    KeepAliveEnable    REG_DWORD    0x1
+    KeepAliveInterval    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows NT\Terminal Services\Client
+    fEnableUsbBlockDeviceBySetupClass    REG_DWORD    0x1
+    fEnableUsbNoAckIsochWriteToDevice    REG_DWORD    0x50
+    fEnableUsbSelectDeviceByInterface    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows NT\Terminal Services\Client\UsbBlockDeviceBySetupClasses
+    1000    REG_SZ    {3376f4ce-ff8d-40a2-a80f-bb4359d1415c}
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows NT\Terminal Services\Client\UsbSelectDeviceByInterfaces
+    1000    REG_SZ    {6bdd1fc6-810f-11d0-bec7-08002be2092f}
+
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows NT\Windows File Protection
+    KnownDllList    REG_SZ    nlhtml.dll
+
+
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\CA
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\CA\Certificates
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\CA\CRLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\CA\CTLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\Disallowed
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\Disallowed\Certificates
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\Disallowed\CRLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\Disallowed\CTLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\trust
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\trust\Certificates
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\trust\CRLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\trust\CTLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\TrustedPeople
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\TrustedPeople\Certificates
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\TrustedPeople\CRLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\TrustedPeople\CTLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\TrustedPublisher
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\TrustedPublisher\Certificates
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\TrustedPublisher\CRLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\SystemCertificates\TrustedPublisher\CTLs
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\CurrentVersion
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\CurrentVersion\Internet Settings
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\CurrentVersion\Internet Settings\5.0
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\CurrentVersion\Internet Settings\5.0\Cache
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\CurrentVersion\Internet Settings\Cache
+
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer
+
+
+
+HKEY_CURRENT_USER\Software\Microsoft\TabletTip\1.7
+
+HKEY_CURRENT_USER\Software\Microsoft\TabletTip\ConvertibleChassis
+    ConvertibleChassis    REG_DWORD    0x0
+
+
+
+HKEY_CURRENT_USER\Software\Microsoft\Spelling\Options
+    UserDictionaryMerged    REG_DWORD    0x1
+    UserDictionaryUploaded    REG_DWORD    0x0
+
+
+
+
+LanguageTag     : en-US
+Autonym         : English (United States)
+EnglishName     : English
+LocalizedName   : English (United States)
+ScriptName      : Latin
+InputMethodTips : {0409:00000409}
+Spellchecking   : True
+Handwriting     : False
+
+
+
+
+C:\Users\runneradmin\AppData\Local\com.snipmd.desktop\EBWebView\Default\Preferences
+":3},"signin":{"accounts_metadata_dict":{},"allowed":true},"spellcheck":{"dictionaries":["en-US"]},"total_passwords_available_for_account":0,"total_passwords_available_for_profile":0,"typosquatting":{"allowlist_migration_done":true},"universal_optout":{"eligibility
+C:\Users\runneradmin\AppData\Local\com.snipmd.desktop\EBWebView\Local State
