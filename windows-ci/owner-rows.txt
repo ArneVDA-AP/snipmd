@@ -1,0 +1,75 @@
+SnipMD owner test rows 2026-12-27 01:50:32
+exe: D:\a\snipmd\snipmd\src-tauri\target\release\snip-md.exe (1.1.0)
+data: C:\Users\runneradmin\AppData\Local\Temp\snipmd-owner-rows-893beacf\data
+notes: C:\Users\runneradmin\AppData\Local\Temp\snipmd-owner-rows-893beacf\notes
+seeded session.json: one empty untitled tab (seed-b1cfb60f), lastFolder = the notes folder
+The numbers in brackets are the steps of the row in the test plan.
+
+FOUT     T5 spell check is off, and a toggle in the command menu
+         Windows can spell check: en-CA, en-LR, en-PH, en-US; the webview's language: en-US, en
+         [ok] (1) no red lines under the Dutch sentence: 0 red pixels
+         [ok] (2) Spell check has no check mark at first
+         [ok] (2) after Enter it has one, and the menu is still open
+         the note's text has spellcheck=True
+         [x]  (3) red lines under Dutch words: 0 red pixels
+         after a click in the find field and back in the note: 0 red pixels
+         [ok] (4) Enter takes the check mark away
+         [ok] (4) no red lines any more: 0 red pixels
+         [ok] the note holds the three sentences
+         took 39.2 s
+OK       T7 a closed tab does not write itself when its file comes back
+         [ok] (2) the bar 'c121.md is no longer on disk.' (bars: 'c121.md is no longer on disk.' [Save again])
+         [ok] (3) the note reads 'drie nog iets': "drie nog iets\n"
+         [ok] (3) the warning 'c121.md was closed with changes that are not on disk.' with Restore (bars: 'c121.md was closed with changes that are not on disk.' [Restore] + 'c121.md closed.' [Restore])
+         [ok] (4) SnipMD closed: closed
+         [ok] (6) c121.md holds only 'drie': "drie"
+         [ok] (6) no bar about c121.md (bars: none)
+         [ok] (7) the tab is back with 'drie nog iets': "drie nog iets\n"
+         [ok] (7) no conflict bar (bars: none)
+         [ok] (7) c121.md holds that text: "drie nog iets"
+         took 23.9 s
+OK       T7b a closed tab whose file was changed outside SnipMD asks what to keep
+         [ok] (2) the bar 'c121r.md is no longer on disk.' (bars: 'c121r.md is no longer on disk.' [Save again])
+         [ok] (3) the note reads 'vier nog iets': "vier nog iets\n"
+         [ok] (3) the warning 'c121r.md was closed with changes that are not on disk.' with Restore (bars: 'c121r.md was closed with changes that are not on disk.' [Restore] + 'c121r.md closed.' [Restore])
+         [ok] (5) the tab is back with 'vier nog iets': "vier nog iets\n"
+         [ok] (5) the changed bar with its three choices (bars: 'c121r.md was changed outside SnipMD and you have changes too.' [Open disk version, Reload, Keep mine])
+         [ok] (5) c121r.md still holds 'anders': "anders"
+         [ok] (6) the bar is gone (bars: none)
+         [ok] (6) c121r.md holds 'vier nog iets': "vier nog iets"
+         took 8.7 s
+OK       T8 find counts once typing pauses
+         [ok] (1) the count is '3 matches': '3 matches'
+         [ok] (2) no new count while typing: '6 matches' 310 ms after the last key
+         [ok] (2) '6 matches' about 0.3 s after the last key
+         [ok] (3) '1 of 6' without a wait: '1 of 6' 5 ms after the last key
+         [ok] (4) the first snip became x: "x snip snip snip snip snip"
+         [ok] (4) the count is '1 of 5': '1 of 5'
+         took 8.5 s
+OK       T9 the find bar after a tab switch
+         [ok] (1) the find bar is still there with 'snip': 'snip'
+         [ok] (1) the count is '5 matches': '5 matches'
+         [ok] (2) 'No matches' for 'tekts': 'No matches'
+         [ok] (2) no red line in the find field: 0 red pixels
+         [ok] (2) no list with earlier entries: 3 windows of the app before and after typing (3), autocomplete 'off'
+         [ok] (2) 'snip' gives '5 matches' again: '5 matches'
+         [ok] (3) Next chooses a match: '2 of 5'
+         [ok] (3) Escape closes the find bar
+         took 7.9 s
+OK       T10 controls of the note itself are off in read mode; the app's own work (in part)
+         for the owner: (1) whether the controls look disabled (grey), in owner-rows-T10-1-read.png
+         [ok] (1) disabled: box
+         [ok] (1) disabled: text
+         [ok] (1) disabled: select
+         [ok] (1) disabled: area
+         [ok] (1) disabled: knop
+         [ok] (2) clicks and typing change nothing: false||optie|tekst|knop -> false||optie|tekst|knop
+         [ok] (2) the file is unchanged
+         [ok] (3) the app's own check mark works: '- [x] taak van de app'
+         [ok] (4) Copy puts 'code' on the clipboard: "code"
+         [ok] (5) the click on 'knop in link' opens nothing (0 browser processes)
+         [ok] (5) Tab reaches the link (Tab pressed 0 times)
+         [ok] (5) Enter on the link opens the browser: msedge.exe
+         took 14.2 s
+
+owner-rows: 5 OK, 1 FOUT, 0 SKIPPED
