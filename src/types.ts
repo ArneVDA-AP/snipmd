@@ -93,7 +93,7 @@ export interface SavedImage {
   absPath: string;
 }
 
-/** Payload of the `files-dropped` event. x, y: drop point in physical pixels of the window's client area. */
+/** Payload of the `files-dropped` event. x, y: drop point in the window's client area, in physical pixels on Windows and CSS pixels on macOS. */
 export interface DroppedFiles {
   notes: string[];
   images: string[];

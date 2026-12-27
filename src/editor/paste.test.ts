@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { undo } from '@codemirror/commands';
 import { StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
@@ -312,6 +313,52 @@ describe('typing while the image saves', () => {
     expect(shown()).toBe('![snip](1.png)\n![snip](2.png)\ntext|');
   });
 
+  it.each([
+    ['typing on at the end of the line', 5, 'intro more'],
+    ['typing on in the middle of a word', 2, 'in moretro'],
+    ['no typing, the cursor in the middle of the line', 2, 'intro']
+  ])('three pastes keep their order in whatever order the saves end: %s', async (_, cursor, line) => {
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      mount('intro\nnext', cursor);
+      const lands = [slowPaste('1.png'), slowPaste('2.png'), slowPaste('3.png')];
+      if (line !== 'intro') type(' more');
+      for (const i of order) await lands[i]();
+      expect(shown()).toBe(`${line}\n![snip](1.png)\n![snip](2.png)\n![snip](3.png)\n|\nnext`);
+    }
+  });
+
+  it('text typed below the first image stays below the second', async () => {
+    mount('intro');
+    const [one, two] = [slowPaste('1.png'), slowPaste('2.png')];
+    await one();
+    type('text');
+    await two();
+    expect(shown()).toBe('intro\n![snip](1.png)\n![snip](2.png)\ntext|');
+  });
+
+  it('undoing the first image, or a failed save of it, leaves the second at the line it was pasted on', async () => {
+    mount('intro\nnext', 2);
+    const [one, two] = [slowPaste('1.png'), slowPaste('2.png')];
+    await one();
+    undo(view);
+    await two();
+    expect(view.state.doc.toString()).toBe('intro\n![snip](2.png)\n\nnext');
+    mount('intro\nnext', 2);
+    const [failed, landed] = [holdPlace('a'), holdPlace('a')];
+    placeImages('a', [], failed);
+    placeImages('a', [img('2.png')], landed);
+    expect(view.state.doc.toString()).toBe('intro\n![snip](2.png)\n\nnext');
+  });
+
+  it('drops of several images on one line keep their order in a tab that is not shown', () => {
+    mount('other');
+    setState('b', createEditorState('b', 'one\ntwo'));
+    const [first, second] = [holdPlace('b', 1), holdPlace('b', 2)];
+    placeImages('b', [img('1.png'), img('2.png')], first);
+    placeImages('b', [img('3.png')], second);
+    expect(getState('b')?.doc.toString()).toBe('one\n![snip](1.png)\n![snip](2.png)\n![snip](3.png)\n\ntwo');
+  });
+
   it('a failed save lets its place go, and the next paste is not affected', async () => {
     mount('x');
     // A place that stays held shows nowhere in the note, so the effects are watched: a hold carries its place, a release that place's id.
@@ -324,7 +371,7 @@ describe('typing while the image saves', () => {
     expect(effects).toEqual([expect.objectContaining({ id: expect.any(Number) })]);
     const held = effects[0] as { id: number };
     await flush();
-    expect(effects).toEqual([held, held.id]);
+    expect(effects).toEqual([held, { id: held.id }]);
     const land = slowPaste();
     await land();
     expect(shown()).toBe('x\n![snip](l.png)\n|');

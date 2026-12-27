@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   visible: { id: 'a' as string | null },
   posAtCoords: vi.fn(),
   mode: { v: 'edit' },
+  mac: false,
   showError: vi.fn(),
   activate: vi.fn(async () => {})
 }));
@@ -24,6 +25,11 @@ vi.mock('./editor/registry', () => ({
   getView: () => ({ posAtCoords: m.posAtCoords }),
   filePathFor: () => 'C:/n/x.md'
 }));
+vi.mock('./platform', () => ({
+  get IS_MAC() {
+    return m.mac;
+  }
+}));
 vi.mock('./infobar', () => ({ showError: m.showError }));
 
 import { handleDrop } from './drop';
@@ -34,6 +40,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.visible.id = 'a';
   m.mode.v = 'edit';
+  m.mac = false;
   m.posAtCoords.mockReturnValue(42);
   m.importImage.mockImplementation(async (_t, _p, src: string) => ({ link: `l/${src}`, absPath: src }));
   vi.stubGlobal('devicePixelRatio', 1.5);
@@ -65,6 +72,16 @@ describe('handleDrop', () => {
     expect(m.showError).not.toHaveBeenCalled();
     expect(m.openPaths).not.toHaveBeenCalled();
     expect(m.activate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Windows gives physical pixels', false, { x: 150, y: 75 }],
+    ['macOS gives points, which are CSS pixels', true, { x: 300, y: 150 }]
+  ])('at a scale of 2 the image lands under the pointer: %s', async (_, mac, point) => {
+    m.mac = mac;
+    vi.stubGlobal('devicePixelRatio', 2);
+    await handleDrop(drop(['1.png']));
+    expect(m.posAtCoords).toHaveBeenCalledWith(point);
   });
 
   it('uses the cursor in read mode', async () => {

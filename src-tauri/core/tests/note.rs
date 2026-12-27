@@ -1,14 +1,13 @@
+mod common;
+
+use common::TempDir;
 use snipmd_core::note::{read, stamp, write, Absent, DiskStamp, Expected, WriteOutcome};
 use snipmd_core::text::TextFormat;
 use std::fs::{self, File};
-use std::path::PathBuf;
 use std::time::Duration;
 
-fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("snipmd-note-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).unwrap();
-    d
+fn dir(name: &str) -> TempDir {
+    TempDir::new(&format!("note-{name}"))
 }
 
 fn written(out: WriteOutcome) -> DiskStamp {

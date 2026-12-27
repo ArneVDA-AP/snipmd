@@ -102,6 +102,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
   - Clipboard has text (any `text/plain`) → paste text. Copying from Excel, Word or a browser pastes text, even though those apps also put an image on the clipboard.
   - Clipboard has only an image → save it and insert the link on its own line below the cursor; cursor moves to the line after. In the middle of a note that is a new empty line, so typing never joins the next paragraph.
   - The image belongs where the cursor was at the paste, also when typing goes on while it saves: on an empty line it goes above the text typed there meanwhile. A cursor that went on to another line stays there.
+  - Images pasted or dropped on the same line while others still save stand below it in the order they were pasted, whichever save ends first.
   - `Ctrl+Shift+V` → always plain text.
 - **Drag and drop**: an image file dropped on the editor is copied into the note's image folder and inserted at the drop position, which moves along with edits made while it is copied. A dropped `.md` file opens in a tab.
 - **Transfer**: image bytes go to Rust as a raw binary IPC body, never as a JSON number array.
@@ -112,7 +113,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 - **Save As** of a disk note (`Ctrl+Shift+S`): copy the image folder to `<new-stem>.assets/` (never overwriting a file there) and rewrite links; the tab continues as the new note. Save As keeps the original note and folder intact, also in the same folder.
 - **One tab per note**: a first save or Save As never takes the path of a note open in another tab, or one another tab is saving to; the info bar says which of the two and the tab stays as it was. A closed tab may hold it: reopening it shows the open tab, and its unsaved text opens as a read-only copy. A session with two open tabs on one path comes back with the first of them; unsaved text of the other that differs opens as a read-only copy too.
 - **Rename** in v1 is Save As to the same folder; SnipMD never deletes the old note or its images. The user removes them in Explorer.
-- Only links that start with the exact old prefix are rewritten.
+- Only links that start with the exact old prefix are rewritten, and all of them, however long the note is: the window waits while a very long note is read for its links.
 
 ### 6.5 Cleanup
 - Only at startup. Only inside `%APPDATA%/com.snipmd.desktop/scratch/`. Never touches image folders next to disk notes.
@@ -133,7 +134,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 Opening a Markdown file from someone else must never run code or touch files.
 
 - Read mode HTML is sanitized (DOMPurify or equivalent): no scripts, no event handlers, no iframes, no `javascript:` URLs. Images only from the note's own folders or `http(s)`.
-- Read-mode controls (Copy buttons, live task checkboxes, highlighted code) are the app's, added to the sanitized DOM; a note's own HTML can neither create them nor point one at its text. A note's own form controls are shown disabled.
+- Read-mode controls (Copy buttons, live task checkboxes, highlighted code) are the app's, added to the sanitized DOM; a note's own HTML can neither create them nor point one at its text. A note's own form controls are shown disabled; a click on one inside a link opens the link.
 - Strict CSP in `tauri.conf.json` (no `unsafe-inline` scripts, `connect-src` none beyond IPC).
 - Rust commands only read or write paths inside an **allowed set**: files the user opened (dialog, CLI, drag-drop, single-instance forward, session restore), their `<stem>.assets/` folders, and `%APPDATA%/com.snipmd.desktop/`. Relative image paths are resolved and checked to stay inside the note's folder (no `..`, no absolute paths).
 - Asset protocol scope is extended at runtime per image file the app resolved or saved, never a folder or `**/*`.
