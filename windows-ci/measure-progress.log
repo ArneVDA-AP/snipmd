@@ -1,0 +1,31 @@
+﻿04:05:55.795 start 1 of 5: launch
+04:06:03.481 start 1 of 5: ready, closing
+04:06:04.878 start 2 of 5: launch
+04:06:07.868 start 2 of 5: ready, closing
+04:06:07.930 start 3 of 5: launch
+04:06:09.194 start 3 of 5: ready, closing
+04:06:09.278 start 4 of 5: launch
+04:06:12.793 start 4 of 5: ready, closing
+04:06:13.647 start 5 of 5: launch
+04:06:14.869 start 5 of 5: ready, closing
+04:06:15.271 starts done
+04:06:15.740 paste: launch
+04:06:19.254 paste 1 of 3: image to the clipboard
+04:06:20.272 paste 1 of 3: focus
+04:06:20.456 paste 1 of 3: Ctrl+V
+04:06:20.634 paste 2 of 3: image to the clipboard
+04:06:20.807 paste 2 of 3: focus
+04:06:20.973 paste 2 of 3: Ctrl+V
+04:06:21.152 paste 3 of 3: image to the clipboard
+04:06:21.354 paste 3 of 3: focus
+04:06:21.517 paste 3 of 3: Ctrl+V
+04:06:21.745 pastes done, closing
+04:06:22.751 memory: launch with 5 notes
+04:06:23.972 memory: tab 1
+04:06:24.745 memory: tab 2
+04:06:25.510 memory: tab 3
+04:06:26.302 memory: tab 4
+04:06:27.074 memory: tab 5
+04:06:30.253 memory: reading the process counters
+04:06:32.606 memory done, closing
+04:06:32.671 measurements done
