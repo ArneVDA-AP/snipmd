@@ -387,6 +387,17 @@ try {
     Shot 'T5-3-on'
     Note "the note's text has spellcheck=$(Page 'return document.querySelector("#editorPane .cm-content").spellcheck')"
     Expect ($red -ge 50) "(3) red lines under Dutch words: $red red pixels"
+    if ($red -lt 50) {
+      # A note that got its focus from script is not checked by WebView2 until a click elsewhere and back
+      # (MicrosoftEdge/WebView2Feedback#5728). Red lines after that click tell this from a check that never works.
+      Keys '^f' 400; Click '__t.q(".cm-search input[name=search]")'
+      Click '[...document.querySelectorAll("#editorPane .cm-line")].pop()' -AtEnd
+      Type-Text ' Dat duurt vandaag misschien langer.'
+      Start-Sleep -Milliseconds 4000
+      Note "after a click in the find field and back in the note: $(Red-In '#editorPane .cm-line') red pixels"
+      Shot 'T5-3-after-click'
+      Keys '{ESC}' 300
+    }
     $t = Toggle-Spell
     Expect ($t.after -and $t.after.mark -eq '') '(4) Enter takes the check mark away'
     Keys '{ENTER}' 100; Type-Text 'Daarna gaat iedereen gewoon weer verder.'
