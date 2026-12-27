@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Screenshots of the real SnipMD window on Windows, in light and dark: the empty start, a note with
-  a screenshot, read mode, find and replace, and the first-save bar. With -SnipSleep it also waits
+  a screenshot, read mode, find in read mode, find and replace, and the first-save bar. With -SnipSleep it also waits
   until Snip falls asleep (10 minutes without a save) and shoots that in both themes. Each run uses its own data folder (SNIPMD_DATA_DIR),
   so the user's session is never touched. SnipMD must not be running.
 
@@ -144,7 +144,12 @@ try {
 
     $p = Start-Snip (Join-Path $root "note-$theme") @($note)
     Shot $p "write-$theme"
-    if (Keys $p '^e') { Shot $p "read-$theme"; [void](Keys $p '^e') }
+    if (Keys $p '^e') {
+      Shot $p "read-$theme"
+      # Find in read mode: the search runs once typing pauses (300 ms). Escape closes the bar, so nothing goes along to writing.
+      if (Keys $p '^f') { $shell.SendKeys('scope'); Start-Sleep -Milliseconds 800; Shot $p "read-find-$theme"; $shell.SendKeys('{ESC}'); Start-Sleep -Milliseconds 200 }
+      [void](Keys $p '^e')
+    }
     if (Keys $p '^h') { $shell.SendKeys('scope'); Start-Sleep -Milliseconds 400; Shot $p "find-$theme"; $shell.SendKeys('{ESC}') }
     if (Keys $p '^n') { if (Keys $p '^s') { Shot $p "firstsave-$theme"; $shell.SendKeys('{ESC}') } }
     Stop-Snip $p
