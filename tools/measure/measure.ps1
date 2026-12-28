@@ -121,6 +121,8 @@ function Start-Snip([string]$dataDir, [string[]]$files) {
   # caller's pipe as an error: a caller that stops on errors then stops reading, this script blocks
   # on its next line, and the caller waits for as long as SnipMD lives.
   $psi.RedirectStandardError = $true
+  # SnipMD writes UTF-8; the default here is the console's code page.
+  $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
   $script:live = [System.Diagnostics.Process]::Start($psi)
   [AppErr]::Attach($script:live)
   return $script:live
