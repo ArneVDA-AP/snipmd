@@ -39,6 +39,20 @@ public static class Fg {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   public static uint Pid() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
 }
+// Collects what SnipMD writes to stderr, read on a thread of its own so that the pipe never fills.
+public static class AppErr {
+  static readonly System.Collections.Concurrent.ConcurrentQueue<string> lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+  public static void Attach(System.Diagnostics.Process p) {
+    p.ErrorDataReceived += (s, e) => { if (e.Data != null) lines.Enqueue(e.Data); };
+    p.BeginErrorReadLine();
+  }
+  public static string[] Take() {
+    var got = new System.Collections.Generic.List<string>();
+    string line;
+    while (lines.TryDequeue(out line)) got.Add(line);
+    return got.ToArray();
+  }
+}
 '@
 
 # Progress lines, so that a run that hangs or stops shows where: to the host and, when
@@ -49,11 +63,13 @@ function Note([string]$text) {
   Write-Host $line
   if ($env:SNIPMD_MEASURE_LOG) { Add-Content -Path $env:SNIPMD_MEASURE_LOG -Value $line -Encoding UTF8 }
 }
+function Note-AppErr { foreach ($l in [AppErr]::Take()) { Note "SnipMD stderr: $l" } }
 
 # A stop leaves no SnipMD behind. A process that stays keeps the output pipe of this script open,
 # and a caller that reads the pipe then waits for as long as that process lives.
 trap {
   Note "STOPPED: $_"
+  Note-AppErr
   if ($script:live) {
     try {
       if (-not $script:live.HasExited) {
@@ -101,7 +117,14 @@ function Start-Snip([string]$dataDir, [string[]]$files) {
   $psi.UseShellExecute = $false
   $psi.EnvironmentVariables['SNIPMD_TRACE'] = '1'
   $psi.EnvironmentVariables['SNIPMD_DATA_DIR'] = $dataDir
+  # SnipMD gets a stderr of its own. With the stderr of this script, a line it writes lands in the
+  # caller's pipe as an error: a caller that stops on errors then stops reading, this script blocks
+  # on its next line, and the caller waits for as long as SnipMD lives.
+  $psi.RedirectStandardError = $true
+  # SnipMD writes UTF-8; the default here is the console's code page.
+  $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
   $script:live = [System.Diagnostics.Process]::Start($psi)
+  [AppErr]::Attach($script:live)
   return $script:live
 }
 
@@ -123,6 +146,7 @@ function Stop-Snip($proc) {
   # CloseMainWindow goes through close-requested like Alt+F4; kill only if it hangs.
   $null = $proc.CloseMainWindow()
   if (-not $proc.WaitForExit(5000)) { $proc.Kill() }
+  Note-AppErr
 }
 
 # Keys go to the foreground window, so they are only sent when that is SnipMD.
