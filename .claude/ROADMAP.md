@@ -48,6 +48,10 @@ Merged on 2026-12-27, a contributor's pull requests, each reviewed first:
 
 **Startup size**: the JS loaded at startup is 9,593 characters under the 440,000 limit of the build (430,407), and every build prints the count. `src/ipc.ts` sends the window commands itself, which made room for 14,056 characters; `@codemirror/view` 6.44 took 5,027 of them and is no longer pinned or skipped by Dependabot. A change to startup code that needs more than the margin has to make room first. Not checked in the real window yet, and to do before the merge of `run28/startup-room`: a *Windows run* on the branch, which closes the window and checks that nothing is lost, and one click by hand on each of the minimize, maximize and close buttons, which no script presses.
 
+**Text copied to another note brings its images** (#140), built on `fix/copy-text-with-images`, on top of `run28/startup-room`: SPEC §6.3 has the rules. The startup JS is 432,203 with it. Checked: the frontend tests, and in a browser on the mocked app a paste into a saved and into an untitled note, one undo, and a copy that fails. To do before the merge:
+- `cargo test -p snipmd-core` and `cargo check`: the Rust side (`copy_image`, `assets::link_can_stay`) was written on a PC without Rust and has never been compiled.
+- On Windows: paste two screenshots in an untitled note, `Ctrl+A`, `Ctrl+C`, and `Ctrl+V` in a saved note. Both show there, and two new files are in its `.assets` folder. Close the first note, restart SnipMD, and both still show.
+
 The release on 2026-12-27, after the owner's go:
 - #100 was merged with CI green and the tag pushed on the merge commit. *Release Windows* run 20 built and published the three Windows files. *Release macOS* run 11 with *publish* added the preview `.dmg`; its build job with the acceptance probes passed.
 - The published setup was downloaded and checked: 1,550,489 bytes, FileVersion 1.1.0, and its SHA-256 equals the one GitHub lists for the release file. The Windows files are not code-signed (see *Code signing* under Decisions in force).

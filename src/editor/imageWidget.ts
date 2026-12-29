@@ -9,7 +9,7 @@ import { syntaxTree } from '@codemirror/language';
 import { resolveAssetPath, toAssetUrl } from '../ipc';
 import { applyToTab, filePathFor, tabIdFacet } from './registry';
 import { isWebUrl } from '../paths';
-import { imageTarget } from './imageUrl';
+import { bareUrl, imageTarget } from './imageUrl';
 
 /**
  * One entry per cache key: the URL, a lookup in flight (its result, and the tabs to redraw when it ends), or a failure.
@@ -132,13 +132,10 @@ function placeholder(text: string): HTMLElement {
   return el;
 }
 
-/** Link target of an Image node: its URL child without <...> brackets. */
+/** Link target of an Image node. */
 function imageLink(state: EditorState, node: SyntaxNode): string | null {
   const url = imageTarget(state.doc, node);
-  if (!url) return null;
-  let rel = state.sliceDoc(url.from, url.to).trim();
-  if (rel.startsWith('<') && rel.endsWith('>')) rel = rel.slice(1, -1).trim();
-  return rel || null;
+  return (url && bareUrl(state.doc, url).link.trim()) || null;
 }
 
 /** Alt text: what sits between the opening `![` and its closing `]`. */

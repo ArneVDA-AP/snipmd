@@ -3,6 +3,7 @@ import type { DiskStamp, Expected, TabState, TextFormat } from './types';
 import { claimNewNote, copyAssets, pickSavePath, promoteUntitled, writeNote } from './ipc';
 import { askFirstSave } from './firstSaveBar';
 import { rewriteImagePrefix, rewrittenText } from './editor/links';
+import { copiedImagesMoved } from './editor/paste';
 import { beginWrite, endWrite, inConflict } from './diskState';
 import { handleRefusedWrite, resolveConflict } from './external';
 import { allTabs, getTab, heldBy, holdPath, markSaved, openTab, openTabAt, setLastFolder, textOf } from './tabs';
@@ -125,7 +126,10 @@ async function firstSave(tab: TabState): Promise<boolean> {
 async function moveImages(tab: TabState): Promise<void> {
   try {
     const move = await promoteUntitled(tab.id, tab.filePath!);
-    if (move) rewriteImagePrefix(tab.id, move);
+    if (move) {
+      rewriteImagePrefix(tab.id, move);
+      copiedImagesMoved(tab.id, move);
+    }
     clearInfo(imagesKey(tab.id));
   } catch (err) {
     // The images stay in the scratch folder; nothing is lost.

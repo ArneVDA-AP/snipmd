@@ -18,6 +18,11 @@ export function importImage(tabId: string, notePath: string | null, src: string)
   return invoke<SavedImage>('import_image', { tabId, notePath, src });
 }
 
+/** Copies the image `link` shows in another tab's note into this tab's image folder. Null when the link can stay as it is. */
+export function copyImage(tabId: string, notePath: string | null, fromTab: string, fromNote: string | null, link: string): Promise<SavedImage | null> {
+  return invoke<SavedImage | null>('copy_image', { tabId, notePath, fromTab, fromNote, link });
+}
+
 /**
  * Writes a note in `format` (null: the format of the file on disk, or the system's for a new one: CRLF on Windows, LF on macOS). With
  * `expected`, Rust refuses when the file is not what the tab expects (changed, gone, or back) and says so.

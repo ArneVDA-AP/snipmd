@@ -1,22 +1,22 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { undo } from '@codemirror/commands';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { redo, undo } from '@codemirror/commands';
 import { StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
-vi.mock('../ipc', () => ({ saveImage: vi.fn() }));
+vi.mock('../ipc', () => ({ saveImage: vi.fn(), copyImage: vi.fn() }));
 vi.mock('../perf', () => ({ markPasteVisible: vi.fn() }));
 vi.mock('../session', () => ({ scheduleSessionSave: vi.fn() }));
 vi.mock('../infobar', () => ({ showError: vi.fn() }));
 vi.mock('../pet', () => ({ petMoment: vi.fn() }));
 vi.mock('./imageWidget', () => ({ primeAssetCache: vi.fn(), imageWidgetField: [] }));
 
-import { saveImage } from '../ipc';
+import { copyImage, saveImage } from '../ipc';
 import { showError } from '../infobar';
 import { scheduleSessionSave } from '../session';
 import { createEditorState } from './setup';
 import { holdPlace, pastePlainText, placeImages } from './paste';
-import { applyToTab, getState, initRegistry, setState, setView } from './registry';
+import { applyToTab, dropState, getState, imageSavesRunning, imageSavesSettled, initRegistry, setState, setView, tabIdFacet } from './registry';
 import { primeAssetCache } from './imageWidget';
 import { markPasteVisible } from '../perf';
 import { petMoment } from '../pet';
@@ -386,6 +386,221 @@ describe('typing while the image saves', () => {
     type('!');
     placeImages('a', [img('2.png')], held);
     expect(shown()).toBe('one!|\ntwo\n![snip](2.png)\nthree');
+  });
+});
+
+describe('text pasted from another note', () => {
+  const NOTE = 'step one\n![snip](untitled.assets/s.png)\nstep two';
+  const PASTED = 'step one\n![snip](b.assets/new-s.png)\nstep two';
+  const text = () => view.state.doc.toString();
+
+  /** Puts a tab in the one view, as a tab switch does. */
+  function show(id: string, doc = ''): void {
+    setState(view.state.facet(tabIdFacet), view.state);
+    view.setState(getState(id) ?? createEditorState(id, doc));
+  }
+  /** Ctrl+C or Ctrl+X on a selection (all of the note by default), through CodeMirror's own handler. Returns the clipboard's text. */
+  function copy(from = 0, to = view.state.doc.length, type = 'copy'): string {
+    view.focus();
+    view.dispatch({ selection: { anchor: from, head: to } });
+    document.getSelection()!.selectAllChildren(view.contentDOM);
+    let clip = '';
+    const ev = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'clipboardData', { value: { clearData: () => {}, setData: (_t: string, s: string) => void (clip = s) } });
+    view.contentDOM.dispatchEvent(ev);
+    return clip;
+  }
+  /** Copies `doc` in tab a and shows tab b. */
+  function copiedFromA(doc = NOTE, target = ''): string {
+    mount(doc);
+    const clip = copy();
+    expect(clip).toBe(doc);
+    show('b', target);
+    return clip;
+  }
+
+  beforeEach(() => {
+    ['a', 'b', 'c'].forEach(dropState);
+    vi.mocked(copyImage).mockImplementation(async (_tab, _note, _fromTab, _fromNote, link) => ({
+      link: `b.assets/new-${link.split('/').pop()}`,
+      absPath: `/n/b.assets/new-${link.split('/').pop()}`
+    }));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('copies the images and points the pasted links at the copies; the text is there at once', async () => {
+    const clip = copiedFromA();
+    paste(clip, false);
+    expect(text()).toBe(NOTE);
+    await flush();
+    expect(text()).toBe(PASTED);
+    expect(vi.mocked(copyImage).mock.calls).toEqual([['b', null, 'a', null, 'untitled.assets/s.png']]);
+    expect(primeAssetCache).toHaveBeenCalledWith('b', 'b.assets/new-s.png', '/n/b.assets/new-s.png');
+    expect(scheduleSessionSave).toHaveBeenCalledWith({ immediate: true });
+    expect(petMoment).toHaveBeenCalledWith('clap', 'b');
+    expect(getState('a')!.doc.toString()).toBe(NOTE);
+  });
+
+  it('one undo takes back the text and its links, however late the copies are, and redo brings both', async () => {
+    const clip = copiedFromA(NOTE, 'own ');
+    view.dispatch({ selection: { anchor: 4 } });
+    const start = Date.now();
+    paste(clip, false);
+    view.dispatch({ selection: { anchor: 0 } }); // moving the cursor starts a new undo step in CodeMirror
+    vi.spyOn(Date, 'now').mockReturnValue(start + 60_000); // and so does a pause
+    await flush();
+    expect(text()).toBe(`own ${PASTED}`);
+    undo(view);
+    expect(text()).toBe('own ');
+    redo(view);
+    expect(text()).toBe(`own ${PASTED}`);
+  });
+
+  it('typing on before the copies are there: the links go with the undo of that typing, the text with the next one', async () => {
+    const clip = copiedFromA();
+    const start = Date.now();
+    paste(clip, false);
+    vi.spyOn(Date, 'now').mockReturnValue(start + 60_000);
+    view.dispatch({ changes: { from: NOTE.length, insert: ' typed' }, userEvent: 'input.type' });
+    await flush();
+    expect(text()).toBe(`${PASTED} typed`);
+    undo(view);
+    expect(text()).toBe(NOTE);
+    redo(view);
+    expect(text()).toBe(`${PASTED} typed`);
+    undo(view);
+    undo(view);
+    expect(text()).toBe('');
+  });
+
+  it('a cut brings the images too, and so does the CRLF text Windows gives back', async () => {
+    mount(NOTE);
+    const clip = copy(0, NOTE.length, 'cut');
+    expect(text()).toBe('');
+    show('b');
+    paste(clip.replace(/\n/g, '\r\n'), false);
+    await flush();
+    expect(text()).toBe(PASTED);
+  });
+
+  it('Ctrl+C without a selection copies the line, and its image comes along', async () => {
+    mount(NOTE);
+    const line = view.state.doc.line(2);
+    const clip = copy(line.from, line.from);
+    show('b', 'x');
+    paste(clip, false);
+    await flush();
+    expect(text()).toBe('![snip](b.assets/new-s.png)\nx');
+  });
+
+  it('a paste in the same note, a plain paste and text of another app copy nothing', async () => {
+    mount(NOTE);
+    const clip = copy();
+    paste(clip, false);
+    show('b');
+    keydown({ key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true });
+    paste(clip, false);
+    paste(`${clip}!`, false);
+    await flush();
+    expect(copyImage).not.toHaveBeenCalled();
+    expect(text()).toBe(`${NOTE}${NOTE}!`);
+  });
+
+  it('text without a link copied in between does not make the note forget the images', async () => {
+    const clip = copiedFromA(); // the clipboard history (Win+V) can still paste it
+    show('a');
+    copy(0, 4);
+    show('b');
+    paste(clip, false);
+    await flush();
+    expect(text()).toBe(PASTED);
+  });
+
+  it('dragging text with a link in between does not make the note forget the images', async () => {
+    const clip = copiedFromA(NOTE, '[x](x.md)');
+    view.dispatch({ selection: { anchor: 0, head: 9 } });
+    const drag = new Event('dragstart', { bubbles: true, cancelable: true });
+    const setData = vi.fn();
+    Object.defineProperty(drag, 'dataTransfer', { value: { setData } });
+    view.contentDOM.dispatchEvent(drag);
+    expect(setData).toHaveBeenCalledWith('Text', '[x](x.md)');
+    paste(clip, false);
+    await flush();
+    expect(text()).toBe(PASTED);
+  });
+
+  it('only images and reference definitions are copied, each file once; web links, data: images and code stay', async () => {
+    const doc = [
+      '![a](untitled.assets/a.png) ![b](<untitled.assets/a.png>)',
+      '![c][ref]',
+      '',
+      '[ref]: untitled.assets/c.png',
+      '',
+      '![w](https://example.com/w.png) ![d](data:image/png;base64,AA==) [note](other.md)',
+      '',
+      '```',
+      '![e](untitled.assets/e.png)',
+      '```'
+    ].join('\n');
+    const clip = copiedFromA(doc);
+    paste(clip, false);
+    await flush();
+    expect(vi.mocked(copyImage).mock.calls.map((c) => c[4])).toEqual(['untitled.assets/a.png', 'untitled.assets/c.png']);
+    expect(text()).toBe(doc.replaceAll('untitled.assets/a.png', 'b.assets/new-a.png').replace('untitled.assets/c.png', 'b.assets/new-c.png'));
+  });
+
+  it("an equal link of the note's own stays, and edits meanwhile do not shift the pasted one", async () => {
+    const own = '![own](untitled.assets/s.png)\n';
+    const clip = copiedFromA(NOTE, own);
+    view.dispatch({ selection: { anchor: own.length } });
+    paste(clip, false);
+    view.dispatch({ changes: { from: 0, insert: 'typed\n' } });
+    await flush();
+    expect(text()).toBe(`typed\n${own}${PASTED}`);
+  });
+
+  it('a link edited meanwhile, or a paste undone meanwhile, is left alone', async () => {
+    const clip = copiedFromA();
+    paste(clip, false);
+    const at = text().indexOf('s.png');
+    view.dispatch({ changes: { from: at, to: at + 1, insert: 'other' } });
+    await flush();
+    expect(text()).toBe(NOTE.replace('s.png', 'other.png'));
+
+    show('c');
+    paste(clip, false);
+    undo(view);
+    await flush();
+    expect(text()).toBe('');
+    expect(showError).not.toHaveBeenCalled();
+  });
+
+  it('a tab switch during the copies changes the links in the tab of the paste', async () => {
+    const clip = copiedFromA();
+    paste(clip, false);
+    show('c', 'elsewhere');
+    await flush();
+    expect(text()).toBe('elsewhere');
+    expect(getState('b')!.doc.toString()).toBe(PASTED);
+  });
+
+  it('a link with nothing to copy stays, without a message; a copy that fails stays and is reported, and the rest goes on', async () => {
+    const clip = copiedFromA('![a](a.png)\n![b](b.png)\n![c](c.png)');
+    vi.mocked(copyImage)
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('disk full'));
+    paste(clip, false);
+    await flush();
+    expect(text()).toBe('![a](a.png)\n![b](b.png)\n![c](b.assets/new-c.png)');
+    expect(vi.mocked(showError).mock.calls).toEqual([['copy the images of the pasted text', new Error('disk full')]]);
+  });
+
+  it('is an image save of its tab until the links are in: a first save and the window close wait for it', async () => {
+    const clip = copiedFromA();
+    paste(clip, false);
+    expect(imageSavesRunning('b')).toBe(true);
+    await imageSavesSettled('b');
+    expect(text()).toBe(PASTED);
   });
 });
 
