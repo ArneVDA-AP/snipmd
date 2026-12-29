@@ -1,6 +1,5 @@
 // Typed wrappers around the Rust commands. No logic here.
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import type { DiskStamp, DroppedFiles, Expected, NoteFile, PrefixMove, SavedImage, TextFormat, WriteOutcome } from './types';
 
@@ -17,6 +16,11 @@ export function saveImage(tabId: string, notePath: string | null, bytes: Uint8Ar
 /** Copies a dropped image file into the tab's image folder. Rust only accepts files that were dropped. */
 export function importImage(tabId: string, notePath: string | null, src: string): Promise<SavedImage> {
   return invoke<SavedImage>('import_image', { tabId, notePath, src });
+}
+
+/** Copies the image `link` shows in another tab's note into this tab's image folder. Null when the link can stay as it is. */
+export function copyImage(tabId: string, notePath: string | null, fromTab: string, fromNote: string | null, link: string): Promise<SavedImage | null> {
+  return invoke<SavedImage | null>('copy_image', { tabId, notePath, fromTab, fromNote, link });
 }
 
 /**
@@ -118,11 +122,21 @@ export function windowBackdrop(): Promise<boolean> {
   return invoke<boolean>('window_backdrop');
 }
 
+/** This window's label, where `getCurrentWindow()` of `@tauri-apps/api/window` reads it. */
+const windowLabel = (): string => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label;
+
+/**
+ * A command of Tauri's window plugin for this window, sent as the `Window` class of `@tauri-apps/api/window`
+ * sends it. That class holds every window command there is, about 14 kB of startup JS for the five
+ * the app uses (SPEC §9), so it stays out; `ipc.test.ts` holds these calls to what the class sends.
+ */
+const windowCommand = <T = void>(command: string): Promise<T> => invoke<T>(`plugin:window|${command}`, { label: windowLabel() });
+
 export const appWindow = {
-  minimize: () => getCurrentWindow().minimize(),
-  toggleMaximize: () => getCurrentWindow().toggleMaximize(),
-  isMaximized: () => getCurrentWindow().isMaximized(),
-  close: () => getCurrentWindow().close()
+  minimize: () => windowCommand('minimize'),
+  toggleMaximize: () => windowCommand('toggle_maximize'),
+  isMaximized: () => windowCommand<boolean>('is_maximized'),
+  close: () => windowCommand('close')
 };
 
 /** Paths forwarded by a second app instance (single-instance plugin). */
@@ -167,7 +181,10 @@ export async function onFilesDropped(callback: (dropped: DroppedFiles) => void):
 
 /** Runs `beforeClose` on every close request (titlebar button, Alt+F4, taskbar, shutdown), then the window closes. */
 export async function onCloseRequested(beforeClose: () => Promise<void>): Promise<void> {
-  await getCurrentWindow().onCloseRequested(async () => {
+  const closing = async () => {
     await beforeClose().catch(() => {});
-  });
+    // Once the page listens for the request, Tauri leaves the closing to it.
+    await windowCommand('destroy');
+  };
+  await listen('tauri://close-requested', closing, { target: { kind: 'Window', label: windowLabel() } });
 }

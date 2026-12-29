@@ -217,6 +217,14 @@ fn store_image(app: &AppHandle, home: &ImageHome, ext: &str, bytes: &[u8]) -> Re
     Ok(SavedImage { link, abs_path: displayable(app, &file) })
 }
 
+/// Copies an image file into a tab's image folder, under a new name.
+fn store_copy(app: &AppHandle, home: &ImageHome, src: &Path) -> Result<SavedImage, String> {
+    let name = note_name(src);
+    let ext = naming::image_ext(src).ok_or_else(|| format!("{name} is not an image"))?;
+    let bytes = fs::read(src).map_err(|e| format!("Failed to read {name}: {e}"))?;
+    store_image(app, home, ext, &bytes)
+}
+
 /// A header that is present but not ASCII is an error, never read as absent: a missing note
 /// path would put the image in the scratch folder of a disk note.
 fn header(request: &Request<'_>, name: &str) -> Result<Option<String>, String> {
@@ -254,10 +262,32 @@ fn import_image(app: AppHandle, tab_id: String, note_path: Option<String>, src: 
     let src_path = dropped(&app)
         .check(Path::new(&src))
         .map_err(|_| "That file was not dropped on the window".to_string())?;
-    let name = note_name(&src_path);
-    let ext = naming::image_ext(&src_path).ok_or_else(|| format!("{name} is not an image"))?;
-    let bytes = fs::read(&src_path).map_err(|e| format!("Failed to read {name}: {e}"))?;
-    store_image(&app, &home, ext, &bytes)
+    store_copy(&app, &home, &src_path)
+}
+
+/// For text pasted from another tab's note (SPEC §6.3): copies the image `link` shows there into this
+/// tab's image folder. None when the link can stay: it has no image file, or `assets::link_can_stay`.
+#[tauri::command(async)]
+fn copy_image(
+    app: AppHandle,
+    tab_id: String,
+    note_path: Option<String>,
+    from_tab: String,
+    from_note: Option<String>,
+    link: String,
+) -> Result<Option<SavedImage>, String> {
+    let home = ImageHome::of(&app, &tab_id, note_path.as_deref())?;
+    let from = ImageHome::of(&app, &from_tab, from_note.as_deref())?;
+    let Ok(src) = from.resolve(&link) else { return Ok(None) };
+    let stays = match &from {
+        ImageHome::Note(note) => home.resolve(&link).is_ok_and(|there| assets::link_can_stay(note, &src, &there)),
+        ImageHome::Untitled(_) => false, // no other tab's links lead to its scratch folder
+    };
+    // Only a file that is surely not there counts as missing; any other trouble is reported by the copy.
+    if stays || matches!(src.try_exists(), Ok(false)) {
+        return Ok(None);
+    }
+    store_copy(&app, &home, &src).map(Some)
 }
 
 #[tauri::command(async)]
@@ -517,6 +547,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             save_image,
             import_image,
+            copy_image,
             resolve_asset_abs_path,
             read_markdown_file,
             write_markdown_file,

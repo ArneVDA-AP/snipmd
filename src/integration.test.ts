@@ -9,6 +9,7 @@ vi.mock('./ipc', () => ({
   writeNote: vi.fn(),
   saveImage: vi.fn(),
   importImage: vi.fn(),
+  copyImage: vi.fn(),
   statNote: vi.fn(),
   resolveAssetPath: vi.fn(() => new Promise(() => {})),
   toAssetUrl: (p: string) => `asset://${p}`,
@@ -24,7 +25,7 @@ vi.mock('./infobar', () => ({ showError: vi.fn(), showInfo: vi.fn(), clearInfo: 
 vi.mock('./preview/render', () => ({ renderRead: vi.fn(async () => document.createElement('article')) }));
 vi.mock('./firstSaveBar', () => ({ askFirstSave: vi.fn() }));
 
-import { claimNewNote, copyAssets, pickSavePath, promoteUntitled, readNote, saveImage, saveSessionRaw, statNote, writeNote } from './ipc';
+import { claimNewNote, copyAssets, copyImage, pickSavePath, promoteUntitled, readNote, saveImage, saveSessionRaw, statNote, writeNote } from './ipc';
 import { showError, showInfo } from './infobar';
 import { askFirstSave } from './firstSaveBar';
 import { parseSettings } from './settings';
@@ -45,16 +46,18 @@ let saving: typeof import('./saving');
 let closeTab: typeof tabsMod.closeTab, getTab: typeof tabsMod.getTab, reopenClosed: typeof tabsMod.reopenClosed;
 let restore: typeof tabsMod.restore, textOf: typeof tabsMod.textOf, flushDirty: typeof saving.flushDirty;
 
+function firePaste(text: string, items: unknown[] = []): void {
+  const ev = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(ev, 'clipboardData', { value: { getData: (t: string) => (t === 'text/plain' ? text : ''), items } });
+  reg.getView()!.contentDOM.dispatchEvent(ev);
+}
+
 /** Pastes an image whose bytes arrive only when the returned function is called. */
 function pasteImageLater(): () => void {
   let release!: () => void;
   const bytes = new Promise<ArrayBuffer>((r) => (release = () => r(new ArrayBuffer(4))));
   const file = { type: 'image/png', arrayBuffer: () => bytes };
-  const ev = new Event('paste', { bubbles: true, cancelable: true });
-  Object.defineProperty(ev, 'clipboardData', {
-    value: { getData: () => '', items: [{ type: 'image/png', getAsFile: () => file }] }
-  });
-  reg.getView()!.contentDOM.dispatchEvent(ev);
+  firePaste('', [{ type: 'image/png', getAsFile: () => file }]);
   return release;
 }
 
@@ -113,6 +116,58 @@ describe('paste, close and save together', () => {
     const back = await reopenClosed(id);
     expect(back?.id).toBe(id);
     expect(textOf(back!)).toContain('![snip](untitled.assets/s.png)');
+  });
+});
+
+describe('text with a screenshot copied to another note', () => {
+  const NOTE = 'step\n![snip](untitled.assets/s.png)';
+  /** Copies the shown note whole, as Ctrl+A, Ctrl+C do. */
+  function copyAll(): string {
+    const view = reg.getView()!;
+    view.focus();
+    view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
+    document.getSelection()!.selectAllChildren(view.contentDOM);
+    let clip = '';
+    const ev = new Event('copy', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'clipboardData', { value: { clearData: () => {}, setData: (_t: string, s: string) => void (clip = s) } });
+    view.contentDOM.dispatchEvent(ev);
+    expect(clip).toBe(view.state.doc.toString());
+    return clip;
+  }
+
+  it('the copies go next to the saved note and are written to it', async () => {
+    const [a, b] = [`ca${n}`, `cb${n}`];
+    vi.mocked(readNote).mockResolvedValue(note(''));
+    vi.mocked(copyImage).mockResolvedValue({ link: 'b.assets/new.png', absPath: 'C:/n/b.assets/new.png' });
+    await restore(session([tab({ id: a, content: NOTE }), tab({ id: b, title: 'b.md', filePath: 'C:/n/b.md' })]));
+    const clip = copyAll();
+    await tabsMod.activate(b);
+    firePaste(clip);
+    await flushDirty(); // the window closes right after the paste
+
+    expect(copyImage).toHaveBeenCalledWith(b, 'C:/n/b.md', a, null, 'untitled.assets/s.png');
+    expect(writeNote).toHaveBeenCalledWith('C:/n/b.md', 'step\n![snip](b.assets/new.png)', expect.anything(), expect.anything());
+    expect(textOf(getTab(a)!)).toBe(NOTE);
+  });
+
+  it.each(['before', 'during'])('text copied %s the first save of its note: the images are found where they went', async (when) => {
+    const [a, b] = [`fa${n}`, `fb${n}`];
+    vi.mocked(copyImage).mockResolvedValue({ link: 'untitled.assets/new.png', absPath: 'C:/scratch/new.png' });
+    await restore(session([tab({ id: a, content: NOTE }), tab({ id: b })]));
+    let clip = when === 'before' ? copyAll() : '';
+    vi.mocked(promoteUntitled).mockImplementationOnce(async () => {
+      if (when === 'during') clip = copyAll();
+      return { from: 'untitled.assets/', to: 'my%20note.assets/' };
+    });
+    vi.mocked(askFirstSave).mockResolvedValue({ folder: 'C:/n', name: 'my note.md' });
+    vi.mocked(claimNewNote).mockResolvedValue('C:/n/my note.md');
+    expect(await saving.saveTab(a)).toBe(true);
+    await tabsMod.activate(b);
+    firePaste(clip);
+    await flush();
+
+    expect(copyImage).toHaveBeenCalledWith(b, null, a, 'C:/n/my note.md', 'my%20note.assets/s.png');
+    expect(textOf(getTab(b)!)).toBe('step\n![snip](untitled.assets/new.png)');
   });
 });
 

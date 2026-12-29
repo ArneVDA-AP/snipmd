@@ -53,6 +53,13 @@ fn folded(p: &Path) -> PathBuf {
     if cfg!(windows) { p.to_string_lossy().to_lowercase().into() } else { p.into() }
 }
 
+/// Whether a link can stay as it is in text pasted from `from_note` into another note: it leads to the same
+/// file in both (`src` and `there`), and that file is not in the first note's own image folder.
+pub fn link_can_stay(from_note: &Path, src: &Path, there: &Path) -> bool {
+    let src = folded(src);
+    src == folded(there) && !src.starts_with(folded(&assets_dir_for(from_note)))
+}
+
 fn walk(from: &Path, to: &Path, remove: bool) -> io::Result<()> {
     if !from.is_dir() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "source folder not found"));

@@ -1,6 +1,6 @@
 mod common;
 
-use snipmd_core::assets::assets_dir_for;
+use snipmd_core::assets::{assets_dir_for, link_can_stay};
 use std::path::Path;
 
 #[test]
@@ -8,6 +8,23 @@ fn image_folder_sits_next_to_the_note_under_its_stem() {
     assert_eq!(assets_dir_for(Path::new("/n/labo-04.md")), Path::new("/n/labo-04.assets"));
     assert_eq!(assets_dir_for(Path::new("/n/a.b.markdown")), Path::new("/n/a.b.assets"));
     assert_eq!(assets_dir_for(Path::new("/n/lab notes.md")), Path::new("/n/lab notes.assets"));
+}
+
+#[test]
+fn a_pasted_link_stays_only_for_an_image_both_notes_reach_outside_the_first_ones_folder() {
+    let stays = |src: &str, there: &str| link_can_stay(Path::new("/n/a.md"), Path::new(src), Path::new(there));
+    assert!(stays("/n/shared/x.png", "/n/shared/x.png"));
+    assert!(stays("/n/a.assets-old/x.png", "/n/a.assets-old/x.png"));
+    assert!(!stays("/n/a.assets/x.png", "/n/a.assets/x.png"));
+    assert!(!stays("/n/shared/x.png", "/m/shared/x.png"));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_pasted_link_is_judged_without_letter_case() {
+    let stays = |src: &str, there: &str| link_can_stay(Path::new("C:/n/labo.md"), Path::new(src), Path::new(there));
+    assert!(!stays("C:/n/Labo.assets/x.png", "C:/n/Labo.assets/x.png"));
+    assert!(stays("C:/n/shared/x.png", "c:/N/shared/x.png"));
 }
 
 mod dirs {

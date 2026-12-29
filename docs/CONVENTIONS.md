@@ -9,7 +9,7 @@ The rules for every change to SnipMD, whoever writes it. Behaviour is defined in
 ## Stack
 - Tauri v2 (Rust) + vanilla TypeScript + Vite + CodeMirror 6 + `marked`.
 - No UI frameworks (React, Vue, Svelte), no Tailwind, no web fonts. New dependencies need a reason that fits §9 of the spec (size, startup time).
-- Tauri v2 imports only: `@tauri-apps/api/core` (`invoke`, `convertFileSrc`), `@tauri-apps/api/window`, `@tauri-apps/api/event`. Never `@tauri-apps/api/tauri`.
+- Tauri v2 imports only: `@tauri-apps/api/core` (`invoke`, `convertFileSrc`) and `@tauri-apps/api/event`. Never `@tauri-apps/api/tauri`, and not `@tauri-apps/api/window`: `src/ipc.ts` sends the few window commands the app uses itself (see *Startup size* in `ARCHITECTURE.md`).
 
 ## Guardrails (do not violate)
 
@@ -40,7 +40,7 @@ Few rules, each general. A rule that a type, test or lint now enforces is delete
 
 1. **One source of truth.** A tab's text lives in its CodeMirror `EditorState`; read it with `textOf`. `TabState.content` only feeds the session and a restore. Never mirror derived state; a cache keeps one tagged entry per key (`ok` / `pending` / `failed`).
 2. **Nothing O(document) per keystroke.** The change listener only marks dirty and schedules; work that needs the text runs at save or session-write time, on debounce or idle.
-3. **One path per concern.** Tab-list changes end in `changed()` (`src/tabs.ts`), image redraws in `redrawImages`, saved images enter a tab only through `placeImages`, errors go through `showError`. Reuse `src/paths.ts` and `src/dom.ts`; prefer what CodeMirror, marked or the platform already offer.
+3. **One path per concern.** Tab-list changes end in `changed()` (`src/tabs.ts`), image redraws in `redrawImages`, saved images enter a tab only through `landImages` (`src/editor/paste.ts`), errors go through `showError`. Reuse `src/paths.ts` and `src/dom.ts`; prefer what CodeMirror, marked or the platform already offer.
 4. **Async work is bound to a tab id**, applied through `applyToTab`, never to "the active tab" at completion. A closed tab is a tab without a view: `getTab` finds it, so late work lands in it; `openTab` / `getTabs` are for what the user sees.
 5. **Parse like the consumer, trust after sanitizing.** Paths are normalized once where they enter (`src/paths.ts`, `samePath`); URLs and paths are judged with the parser the webview or OS uses, never a prefix match. Content the app vouches for is set on the clean DOM.
 6. **Writes are safe by construction.** Every write carries the stamp it expects and Rust refuses a stale one; a first save or Save As writes the new file before images move or links change; saves of one tab run one at a time and merge.

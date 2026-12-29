@@ -106,7 +106,10 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
   - Clipboard has only an image → save it and insert the link on its own line below the cursor; cursor moves to the line after. In the middle of a note that is a new empty line, so typing never joins the next paragraph.
   - The image belongs where the cursor was at the paste, also when typing goes on while it saves: on an empty line it goes above the text typed there meanwhile. A cursor that went on to another line stays there.
   - Images pasted or dropped on the same line while others still save stand below it in the order they were pasted, whichever save ends first.
-  - `Ctrl+Shift+V` → always plain text.
+  - Text copied or cut in one note and pasted in another brings its images along: each one is copied into the image folder of the note it is pasted in, under a new name, and the pasted links point at the copies. The text is there at once, the links follow when the copies are made, and one undo takes back both. When something else was typed before the links came, they go with the undo of that typing. The first note keeps its image files, also after a cut.
+    - A link stays as it is when it has no image file, or when it works in both notes and the image is not in the first note's own image folder (a folder that notes share). A copy that fails is reported in the info bar, and its link stays too.
+    - This lasts until SnipMD closes or other text with a link is copied in it. Text copied in another app, or before a restart, is pasted as it is.
+  - `Ctrl+Shift+V` → always plain text, without images.
 - **Drag and drop**: an image file dropped on the editor is copied into the note's image folder and inserted at the drop position, which moves along with edits made while it is copied. A dropped `.md` file opens in a tab.
 - **Transfer**: image bytes go to Rust as a raw binary IPC body, never as a JSON number array.
 - **Race safety**: a paste is bound to the tab it started in. If the user switches tabs before saving finishes, the link is inserted into the original tab's document, not the visible one.
