@@ -16,15 +16,17 @@ vi.mock('./ipc', () => ({
   pickSavePath: vi.fn(),
   promoteUntitled: vi.fn(async () => null),
   copyAssets: vi.fn(async () => null),
+  planRename: vi.fn(),
+  renameNote: vi.fn(),
   saveSessionRaw: vi.fn(async () => {}),
   loadSessionRaw: vi.fn(async () => ({ raw: null, setAside: null })),
   perfMark: vi.fn(async () => false)
 }));
 vi.mock('./infobar', () => ({ showError: vi.fn(), showInfo: vi.fn(), clearInfo: vi.fn(), clearTabInfo: vi.fn() }));
 vi.mock('./preview/render', () => ({ renderRead: vi.fn(async () => document.createElement('article')) }));
-vi.mock('./firstSaveBar', () => ({ askFirstSave: vi.fn() }));
+vi.mock('./firstSaveBar', async (original) => ({ ...(await original<typeof import('./firstSaveBar')>()), askFirstSave: vi.fn() }));
 
-import { claimNewNote, copyAssets, pickSavePath, promoteUntitled, readNote, saveImage, saveSessionRaw, statNote, writeNote } from './ipc';
+import { claimNewNote, copyAssets, pickSavePath, planRename, promoteUntitled, readNote, renameNote, saveImage, saveSessionRaw, statNote, writeNote } from './ipc';
 import { showError, showInfo } from './infobar';
 import { askFirstSave } from './firstSaveBar';
 import { parseSettings } from './settings';
@@ -34,7 +36,7 @@ const tab = (o: Partial<TabState>): TabState => ({
   id: 'x', title: 'x', filePath: null, content: '', dirty: false, mode: 'edit', cursor: 0, scrollTop: 0, disk: null, format: null, ...o
 });
 const session = (tabs: TabState[]): SessionFile => ({
-  version: 3, activeTabId: tabs[0].id, lastFolder: null, tabs, closedTabs: [], settings: parseSettings(undefined)
+  version: 3, activeTabId: tabs[0].id, lastFolder: null, tabs, closedTabs: [], recent: [], settings: parseSettings(undefined)
 });
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -167,6 +169,116 @@ describe('image links of a note that takes long to parse', () => {
     expect.soft(vi.mocked(writeNote).mock.calls[0].slice(0, 2)).toEqual(['C:/n/m.md', `${LONG}![a](m.assets/s.png)`]);
     expect.soft(textOf(getTab('l3')!)).toBe(`${LONG}typed ![a](m.assets/s.png)`);
     expect.soft(getTab('l3')!.dirty).toBe(true); // what was typed is still to be written
+  });
+});
+
+describe('renaming a note', () => {
+  const OLD = 'C:/n/old.md';
+  const LINK = '![a](old.assets/s.png)';
+  const MOVED = '![a](new.assets/s.png)';
+  const plan = (images: boolean) => async (path: string, name: string) => ({
+    path: path.replace(/[^/]*$/, /\.md$/i.test(name) ? name : `${name}.md`),
+    images: images ? { from: 'old.assets/', to: `${name}.assets/` } : null
+  });
+  const reason = () => String(vi.mocked(showError).mock.calls.at(-1)?.[1]);
+
+  beforeEach(async () => {
+    vi.mocked(planRename).mockImplementation(plan(true));
+    vi.mocked(renameNote).mockImplementation(async (_p, _n, text) => ({ written: { mtimeMs: 5, size: text?.length ?? 1 } }));
+    vi.mocked(writeNote).mockImplementation(async (_p, text) => ({ written: { mtimeMs: 2, size: text.length } }));
+    vi.mocked(readNote).mockImplementation(async () => note(LINK));
+    await restore({ ...session([tab({ id: 'r1', title: 'old.md', filePath: OLD }), tab({ id: 'r2', title: 'b.md', filePath: 'C:/n/b.md' })]), recent: [OLD, 'C:/n/b.md'] });
+  });
+  afterEach(() => flushDirty());
+
+  it('gives Rust the text with its new links, and the tab, the session and the recent notes follow', async () => {
+    expect(await saving.renameTab('r1', ' new ')).toBe(true);
+    expect(vi.mocked(renameNote).mock.calls).toEqual([[OLD, 'new', MOVED, { crlf: false, bom: false }, { mtimeMs: 1, size: LINK.length }]]);
+    const t = getTab('r1')!;
+    expect(t).toMatchObject({ title: 'new.md', filePath: 'C:/n/new.md', dirty: false, disk: { mtimeMs: 5, size: MOVED.length } });
+    expect(textOf(t)).toBe(MOVED);
+    expect(tabsMod.snapshot().recent).toEqual(['C:/n/new.md', 'C:/n/b.md']);
+    expect(writeNote).not.toHaveBeenCalled();
+  });
+
+  it('a note without an image folder is renamed without a text', async () => {
+    vi.mocked(planRename).mockImplementation(plan(false));
+    expect(await saving.renameTab('r1', 'new.MD')).toBe(true);
+    expect(vi.mocked(renameNote).mock.calls[0].slice(0, 3)).toEqual([OLD, 'new.MD', null]);
+    expect(textOf(getTab('r1')!)).toBe(LINK);
+    expect(getTab('r1')!.dirty).toBe(false);
+  });
+
+  it('unsaved edits are written first; when that fails nothing is renamed', async () => {
+    reg.applyToTab('r1', { changes: { from: 0, insert: 'typed ' } });
+    vi.mocked(writeNote).mockRejectedValueOnce('disk full');
+    expect(await saving.renameTab('r1', 'new')).toBe(false);
+    expect(planRename).not.toHaveBeenCalled();
+    expect(await saving.renameTab('r1', 'new')).toBe(true);
+    expect(vi.mocked(writeNote).mock.calls.at(-1)!.slice(0, 2)).toEqual([OLD, `typed ${LINK}`]);
+    expect(vi.mocked(renameNote).mock.calls[0][2]).toBe(`typed ${MOVED}`);
+  });
+
+  it('a save asked for during the rename waits, and goes to the new name with what was typed meanwhile', async () => {
+    let done!: () => void;
+    vi.mocked(renameNote).mockImplementationOnce((_p, _n, text) => new Promise((r) => (done = () => r({ written: { mtimeMs: 5, size: text!.length } }))));
+    const renaming = saving.renameTab('r1', 'new');
+    await flush();
+    reg.applyToTab('r1', { changes: { from: 0, insert: 'typed ' } });
+    const saved = saving.saveTab('r1');
+    await flush();
+    expect(writeNote).not.toHaveBeenCalled();
+    done();
+    expect(await renaming).toBe(true);
+    expect(await saved).toBe(true);
+    expect(vi.mocked(writeNote).mock.calls.map((c) => c.slice(0, 2))).toEqual([['C:/n/new.md', `typed ${MOVED}`]]);
+    expect(getTab('r1')!.dirty).toBe(false);
+  });
+
+  it('a refused or failed rename leaves the tab as it was and says why, and the next one can go through', async () => {
+    vi.mocked(planRename).mockRejectedValueOnce('new.md already exists');
+    expect(await saving.renameTab('r1', 'new')).toBe(false);
+    expect(reason()).toBe('new.md already exists');
+    vi.mocked(renameNote).mockRejectedValueOnce('Failed to rename the image folder');
+    expect(await saving.renameTab('r1', 'new')).toBe(false);
+    expect(getTab('r1')).toMatchObject({ title: 'old.md', filePath: OLD, dirty: false });
+    expect(textOf(getTab('r1')!)).toBe(LINK);
+    expect(await saving.renameTab('r1', 'new')).toBe(true);
+  });
+
+  it('never takes the name of a note open in another tab, or of a note in conflict', async () => {
+    expect(await saving.renameTab('r1', 'b')).toBe(false);
+    expect(reason()).toContain('open in another tab');
+    (await import('./diskState')).setConflict('r1', true);
+    expect(await saving.renameTab('r1', 'new')).toBe(false);
+    expect(reason()).toContain('changed outside');
+    expect(renameNote).not.toHaveBeenCalled();
+  });
+
+  it('a file that changed outside SnipMD is not renamed: the tab takes the new text', async () => {
+    vi.mocked(renameNote).mockResolvedValueOnce({ changed: { mtimeMs: 9, size: 3 } });
+    vi.mocked(readNote).mockResolvedValue({ ...note('new'), stamp: { mtimeMs: 9, size: 3 } });
+    expect(await saving.renameTab('r1', 'new')).toBe(false);
+    await flush();
+    expect(getTab('r1')).toMatchObject({ filePath: OLD, disk: { mtimeMs: 9, size: 3 } });
+    expect(textOf(getTab('r1')!)).toBe('new');
+  });
+
+  it('the same name, an empty one or a closed tab does nothing', async () => {
+    for (const same of ['old.md', '  ']) expect(await saving.renameTab('r1', same)).toBe(true);
+    await closeTab('r2');
+    expect(await saving.renameTab('r2', 'new')).toBe(true);
+    expect(planRename).not.toHaveBeenCalled();
+    expect(await saving.renameTab('r1', 'old')).toBe(true); // without its extension
+    expect(renameNote).not.toHaveBeenCalled();
+  });
+
+  it('an untitled tab only gets the name, kept in the session for its first save', async () => {
+    await tabsMod.newUntitled();
+    const id = tabsMod.getActiveTab()!.id;
+    expect(await saving.renameTab(id, 'plan')).toBe(true);
+    expect(tabsMod.snapshot().tabs.find((t) => t.id === id)).toMatchObject({ title: 'plan.md', filePath: null });
+    expect(planRename).not.toHaveBeenCalled();
   });
 });
 

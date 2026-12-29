@@ -31,6 +31,8 @@ Notes are plain Markdown files with an image folder next to them (`labo-04.md` +
 - **Inline images.** Every local image link shows below its line; drop image files on a note to copy them in.
 - **Read mode** (`Ctrl+E`) with clickable task boxes and a Copy button on code blocks.
 - **Code highlighting** for JavaScript, TypeScript, JSON, CSS, HTML, Python, Rust, SQL, shell and YAML.
+- **Recent notes** (`Ctrl+P`): type a few letters of a name or folder to get back to a note.
+- **Rename in the tab** (double-click or `F2`): the note's image folder and links follow.
 - **Command menu** (`Ctrl+Shift+P`) for every command and the few options there are.
 - **Find and replace** with a match count (find works in read mode too), and lists that keep their numbering as you edit.
 - **Looks like your system**: light or dark, with Mica behind the tabs on Windows 11.
@@ -45,6 +47,8 @@ On macOS, `Cmd` replaces `Ctrl`, except `Ctrl+Tab`, which stays `Ctrl`, and repl
 | Keys | Action |
 |---|---|
 | `Ctrl+T` / `Ctrl+O` | New tab / open a file |
+| `Ctrl+P` | Open a recent note |
+| `F2` | Rename the note |
 | `Ctrl+S` / `Ctrl+Shift+S` | Save / Save As |
 | `Ctrl+W` / `Ctrl+Shift+T` | Close tab / bring it back |
 | `Ctrl+Tab`, `Ctrl+1`…`9` | Next tab, go to tab N |

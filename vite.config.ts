@@ -21,6 +21,8 @@ function startupBudget(): Plugin {
       };
       const entries = Object.values(bundle).filter((c) => c.type === 'chunk' && c.isEntry);
       const bytes = entries.reduce((n, c) => n + visit(c.fileName), 0);
+      // On every build, so a change that eats the margin shows before it fails.
+      console.log(`startup JS: ${bytes} of ${STARTUP_BUDGET}`);
       if (bytes > STARTUP_BUDGET) this.error(`startup JS is ${bytes} bytes, over the ${STARTUP_BUDGET} budget: ${[...seen].join(', ')}`);
     }
   };

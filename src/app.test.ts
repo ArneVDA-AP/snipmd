@@ -4,6 +4,7 @@ const m = vi.hoisted(() => {
   const fn = () => vi.fn(async () => {});
   return {
     tabs: [] as { id: string; mode?: string }[],
+    recent: ['C:/school/labo.md', 'D:/x.md'],
     focusBar: vi.fn(),
     focusPage: vi.fn(),
     focusInfobar: vi.fn(() => false),
@@ -15,6 +16,7 @@ const m = vi.hoisted(() => {
     bars: [] as { key: string; body?: HTMLElement }[],
     newUntitled: fn(),
     openPath: fn(),
+    startRename: vi.fn(),
     toggleMode: fn(),
     findInRead: fn(),
     saveTab: fn(),
@@ -65,15 +67,20 @@ vi.mock('./tabs', () => ({
   openPath: m.openPath,
   openPaths: m.openPaths,
   preloadReader: () => {},
+  recentNotes: () => m.recent,
   restore: async () => {},
+  startRename: m.startRename,
   toggleMode: m.toggleMode
 }));
-vi.mock('./saving', () => ({ flushDirty: m.flushDirty, saveAs: m.saveAs, saveTab: m.saveTab, scheduleAutosave: () => {} }));
+vi.mock('./saving', () => ({ flushDirty: m.flushDirty, renameTab: async () => true, saveAs: m.saveAs, saveTab: m.saveTab, scheduleAutosave: () => {} }));
 vi.mock('./session', () => ({ loadSession: async () => ({ session: null, setAside: null }), scheduleSessionSave: m.saveSession }));
 vi.mock('./external', () => ({ startExternalWatch: () => {} }));
 vi.mock('./perf', () => ({ markReady: () => {}, markStep: () => {} }));
 vi.mock('./drop', () => ({ handleDrop: m.handleDrop }));
-vi.mock('./infobar', () => ({ mountInfobar: () => {}, focusInfobar: m.focusInfobar, showError: vi.fn(), showInfo: vi.fn((bar: { key: string; body?: HTMLElement }) => m.bars.push(bar)), clearInfo: vi.fn() }));
+vi.mock('./infobar', () => ({ mountInfobar: () => {}, focusInfobar: m.focusInfobar, showError: vi.fn(), showInfo: vi.fn((bar: { key: string; body?: HTMLElement; onClose?: () => void }) => {
+    m.bars.push(bar);
+    return () => bar.onClose?.();
+  }), clearInfo: vi.fn() }));
 vi.mock('./pet', () => ({ mountPet: () => {}, showPet: () => {}, petMoment: () => {} }));
 vi.mock('./titlebar', () => ({
   Titlebar: class {
@@ -251,6 +258,16 @@ describe('find in read mode', () => {
   });
 });
 
+describe('F2 renames the note of the shown tab', () => {
+  it('once for a held key, and only without Ctrl or another modifier', () => {
+    expect(press('F2', { ctrlKey: false }).defaultPrevented).toBe(true);
+    press('F2', { ctrlKey: false, repeat: true });
+    press('F2');
+    press('F2', { ctrlKey: false, shiftKey: true });
+    expect(m.startRename.mock.calls).toEqual([['a']]);
+  });
+});
+
 describe('F6 moves between page, info bar and tab strip', () => {
   const f6 = (shiftKey = false) => {
     const e = new KeyboardEvent('keydown', { key: 'F6', shiftKey, cancelable: true });
@@ -292,7 +309,7 @@ describe('F6 moves between page, info bar and tab strip', () => {
 
 describe('WebView2 browser keys and menu', () => {
   it.each([
-    ['F5', {}], ['F3', {}], ['F7', {}], ['r', { ctrlKey: true }], ['R', { ctrlKey: true, shiftKey: true }], ['p', { ctrlKey: true }],
+    ['F5', {}], ['F3', {}], ['F7', {}], ['r', { ctrlKey: true }], ['R', { ctrlKey: true, shiftKey: true }],
     ['j', { ctrlKey: true }], ['u', { ctrlKey: true }], ['ArrowLeft', { altKey: true }], ['BrowserBack', {}], ['BrowserForward', {}], ['BrowserRefresh', {}]
   ] as const)('%s %o does nothing', (key, init) => {
     const e = new KeyboardEvent('keydown', { key, cancelable: true, ...init });
@@ -371,11 +388,9 @@ describe('lifecycle (SPEC §6.1, §11)', () => {
 });
 
 describe('command menu (SPEC §4)', () => {
-  it('Ctrl+Shift+P opens the command-menu bar, and Ctrl+P alone is still blocked', () => {
+  it('Ctrl+Shift+P opens the command-menu bar', () => {
     expect(press('P', { shiftKey: true }).defaultPrevented).toBe(true);
     expect(m.bars.map((b) => b.key)).toEqual(['command-menu']);
-    expect(press('p').defaultPrevented).toBe(true);
-    expect(m.bars).toHaveLength(1);
   });
 
   it('a menu command name runs through the registry', () => {
@@ -393,6 +408,16 @@ describe('command menu (SPEC §4)', () => {
     expect(m.saveSession).toHaveBeenCalledWith({ immediate: true });
     const after = [...body.querySelectorAll('.cmdmenu-row')].find((r) => r.textContent?.includes('Line breaks'))!;
     expect(after.getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('Open Recent (SPEC §4)', () => {
+  it('Ctrl+P lists the recent notes with their folder instead of printing, and a row opens its note', () => {
+    expect(press('p').defaultPrevented).toBe(true);
+    const rows = [...m.bars.at(-1)!.body!.querySelectorAll<HTMLElement>('.cmdmenu-row')];
+    expect(rows.map((r) => [...r.children].map((c) => c.textContent))).toEqual([['labo.md', 'C:\\school'], ['x.md', 'D:\\']]);
+    rows[0].click();
+    expect(m.openPath).toHaveBeenCalledWith('C:/school/labo.md');
   });
 });
 

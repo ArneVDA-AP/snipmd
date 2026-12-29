@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TabState } from './types';
 
 vi.mock('./ipc', () => ({ appWindow: { minimize: vi.fn(), toggleMaximize: vi.fn(), close: vi.fn(), isMaximized: async () => false } }));
 
 import { Titlebar } from './titlebar';
 
-const h = { select: vi.fn(), open: vi.fn(), close: vi.fn(), newTab: vi.fn(), toggleMode: vi.fn(), move: vi.fn() };
+const h = { select: vi.fn(), open: vi.fn(), close: vi.fn(), newTab: vi.fn(), toggleMode: vi.fn(), move: vi.fn(), rename: vi.fn(async () => true), renameEnded: vi.fn() };
 const tab = (id: string, extra: Partial<TabState> = {}): TabState => ({
   id, title: `${id}.md`, filePath: `C:/n/${id}.md`, content: '', dirty: false, mode: 'edit', cursor: 0, scrollTop: 0, disk: null, format: null, ...extra
 });
@@ -235,5 +235,97 @@ describe('tab drag', () => {
     dragTo('c', 250, 20);
     bar.render([tab('a'), tab('b'), tab('c', { dirty: true })], 'a');
     expect(tabEl('c').classList.contains('dragging')).toBe(true);
+  });
+});
+
+describe('renaming in the tab', () => {
+  const field = () => root.querySelector<HTMLInputElement>('.tab-name');
+  const dblclick = (el: Element) => el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  let front: { mockRestore: () => void };
+  beforeEach(() => {
+    front = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    bar.render([tab('labo.v2'), tab('b')], 'labo.v2');
+  });
+  afterEach(() => front.mockRestore());
+
+  it('a double-click turns the name into a field with all but the extension selected; Enter renames and goes to the note', async () => {
+    dblclick(tabEl('labo.v2'));
+    expect(document.activeElement).toBe(field());
+    expect(field()!.value.slice(field()!.selectionStart!, field()!.selectionEnd!)).toBe('labo.v2');
+    expect(root.querySelector<HTMLElement>('.tab-title')!.hidden).toBe(true);
+    field()!.value = 'new';
+    key(field()!, 'Enter');
+    await settle();
+    expect(h.rename.mock.calls).toEqual([['labo.v2', 'new']]);
+    expect(field()).toBeNull();
+    expect(root.querySelector<HTMLElement>('.tab-title')!.hidden).toBe(false);
+    expect(h.open).toHaveBeenCalledWith('labo.v2');
+  });
+
+  it('Esc and leaving the field rename nothing; another window in front keeps the field', () => {
+    dblclick(tabEl('labo.v2'));
+    key(field()!, 'Escape');
+    expect(field()).toBeNull();
+    dblclick(tabEl('labo.v2'));
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    field()!.dispatchEvent(new FocusEvent('blur'));
+    expect(field()).not.toBeNull();
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    field()!.blur();
+    expect(field()).toBeNull();
+    expect(h.rename).not.toHaveBeenCalled();
+  });
+
+  it('a refused name stays in the field, marked until it is changed', async () => {
+    h.rename.mockResolvedValueOnce(false);
+    dblclick(tabEl('labo.v2'));
+    field()!.value = 'taken';
+    key(field()!, 'Enter');
+    key(field()!, 'Enter'); // not a second rename while the first one runs
+    key(field()!, 'Escape'); // nor a way out of it
+    await settle();
+    expect(h.rename).toHaveBeenCalledTimes(1);
+    expect(field()!.value).toBe('taken');
+    expect(field()!.classList.contains('refused')).toBe(true);
+    field()!.dispatchEvent(new Event('input'));
+    expect(field()!.classList.contains('refused')).toBe(false);
+    expect(h.renameEnded).not.toHaveBeenCalled(); // the reason stays with the field
+    key(field()!, 'Escape');
+    expect(h.renameEnded.mock.calls).toEqual([['labo.v2']]);
+  });
+
+  it('F2 in the strip shows the focused tab and renames that one', () => {
+    tabEl('b').focus();
+    key(tabEl('b'), 'F2');
+    expect(h.select).toHaveBeenCalledWith('b');
+    expect(tabEl('b').contains(field())).toBe(true);
+  });
+
+  it('keys and clicks in the field are not those of the strip', () => {
+    dblclick(tabEl('labo.v2'));
+    for (const k of ['Delete', 'ArrowLeft', 'Home', ' ']) expect(key(field()!, k), k).toBe(true);
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    field()!.dispatchEvent(down);
+    field()!.click();
+    expect(down.defaultPrevented).toBe(false);
+    for (const f of [h.close, h.open, h.select]) expect(f).not.toHaveBeenCalled();
+  });
+
+  it('another tab shown ends it, also when that comes in the middle of a rename', async () => {
+    let done!: (ok: boolean) => void;
+    h.rename.mockReturnValueOnce(new Promise((r) => (done = r)));
+    dblclick(tabEl('labo.v2'));
+    key(field()!, 'Enter');
+    bar.render([tab('labo.v2'), tab('b')], 'b');
+    expect(field()).toBeNull();
+    done(true);
+    await settle();
+    expect(h.open).not.toHaveBeenCalled(); // the user stays where they went
+  });
+
+  it('a double-click on the close button renames nothing', () => {
+    dblclick(tabEl('b').querySelector('.tab-close')!);
+    expect(field()).toBeNull();
   });
 });

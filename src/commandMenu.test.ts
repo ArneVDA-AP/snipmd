@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { toggleCommandMenu, type Command } from './commandMenu';
+import { toggleMenu, type Command } from './commandMenu';
 import { mountInfobar } from './infobar';
 
 let top: HTMLElement;
@@ -16,7 +16,7 @@ const type = (v: string) => {
   input().value = v;
   input().dispatchEvent(new Event('input', { bubbles: true }));
 };
-const open = () => toggleCommandMenu(() => list);
+const open = () => toggleMenu('Command', 'Type a command', list);
 
 beforeEach(() => {
   top = document.createElement('div');
@@ -50,6 +50,30 @@ describe('command menu', () => {
     expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('Save note as')]);
     type('wrap save');
     expect(rows().length).toBe(0);
+  });
+
+  it('the filter finds the detail of a row too, which shows after the title', () => {
+    toggleMenu('Recent note', 'Open a recent note', [
+      { title: 'labo-04.md', detail: 'C:/school/Netwerken', run: noop },
+      { title: 'labo-04.md', detail: 'C:/school/Linux', run: noop }
+    ]);
+    type('labo linux');
+    expect(rows().map((r) => r.textContent)).toEqual(['labo-04.mdC:/school/Linux']);
+  });
+
+  it('another menu takes the place of the open one, and its own key closes it', () => {
+    const recent = () => toggleMenu('Recent note', 'Open a recent note', [{ title: 'a.md', run: noop }]);
+    open();
+    recent();
+    expect(top.children.length).toBe(1);
+    expect(input().placeholder).toBe('Open a recent note');
+    expect(document.activeElement).toBe(input());
+    expect(rows().map((r) => r.textContent)).toEqual(['a.md']);
+    open();
+    expect(rows().length).toBe(3);
+    recent();
+    recent();
+    expect(top.children.length).toBe(0);
   });
 
   it('arrows and Enter run a command once and remove the bar', () => {

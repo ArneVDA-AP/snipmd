@@ -1,6 +1,6 @@
-// Rewrites image links and reference definitions of a tab after its images moved (first save, Save As).
+// Rewrites image links and reference definitions of a tab after its images moved (first save, Save As, rename).
 import { ensureSyntaxTree } from '@codemirror/language';
-import type { ChangeSpec, EditorState } from '@codemirror/state';
+import { Transaction, type ChangeSpec, type EditorState } from '@codemirror/state';
 import type { PrefixMove } from '../types';
 import { applyToTab, getState } from './registry';
 import { imageTarget } from './imageUrl';
@@ -31,15 +31,18 @@ function prefixChanges(state: EditorState, move: PrefixMove): ChangeSpec[] {
 /** The tab's text as it reads after the rewrite, without changing the tab (written to disk first). */
 export function rewrittenText(tabId: string, move: PrefixMove): string {
   const state = getState(tabId);
-  if (!state) return '';
-  return state.update({ changes: prefixChanges(state, move) }).state.doc.toString();
+  if (!state) throw new Error('the note is not loaded'); // never an empty text: it would go over the note
+  return state.changes(prefixChanges(state, move)).apply(state.doc).toString();
 }
 
-/** Applies the rewrite to the tab's current text in one transaction (one undo step). Returns the number of links changed. */
-export function rewriteImagePrefix(tabId: string, move: PrefixMove): number {
+/**
+ * Applies the rewrite to the tab's current text in one transaction, one undo step unless `undoable` is
+ * false. Returns the number of links changed.
+ */
+export function rewriteImagePrefix(tabId: string, move: PrefixMove, undoable = true): number {
   const state = getState(tabId);
   if (!state) return 0;
   const changes = prefixChanges(state, move);
-  if (changes.length > 0) applyToTab(tabId, { changes, userEvent: 'input.rewritelinks' });
+  if (changes.length > 0) applyToTab(tabId, { changes, userEvent: 'input.rewritelinks', annotations: Transaction.addToHistory.of(undoable) });
   return changes.length;
 }

@@ -59,9 +59,11 @@ mod mac {
                     &[
                         &cmd("new-tab", "New Tab", "CmdOrCtrl+T")?,
                         &cmd("open", "Open…", "CmdOrCtrl+O")?,
+                        &cmd("open-recent", "Open Recent…", "CmdOrCtrl+P")?,
                         &sep()?,
                         &cmd("save", "Save", "CmdOrCtrl+S")?,
                         &cmd("save-as", "Save As…", "CmdOrCtrl+Shift+S")?,
+                        &cmd("rename", "Rename…", "F2")?,
                         &sep()?,
                         &cmd("close-tab", "Close Tab", "CmdOrCtrl+W")?,
                         &cmd("reopen-tab", "Reopen Closed Tab", "CmdOrCtrl+Shift+T")?,

@@ -2,6 +2,12 @@
 
 All notable changes to SnipMD. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Open Recent (`Ctrl+P`, `⌘P` on macOS): a list of the notes used last. Type a few letters of the name or the folder and press Enter.
+- Rename a note from its tab: double-click it or press `F2`. The image folder and the links in the note follow. An untitled note keeps the name for its first save.
+
 ## [1.1.1] - 2026-12-28
 
 ### Added

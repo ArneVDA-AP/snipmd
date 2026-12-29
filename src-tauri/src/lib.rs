@@ -2,7 +2,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::fs;
 use std::io::ErrorKind;
-use snipmd_core::{assets::{self, assets_dir_for}, atomic, cleanup, links::encode_link_path, naming, note::{self, note_name, DiskStamp, Expected, NoteFile, WriteOutcome}, paths::{self, resolve_image, AllowedSet}, session, text::TextFormat};
+use snipmd_core::{assets::{self, assets_dir_for}, atomic, cleanup, links::encode_link_path, naming, note::{self, note_name, DiskStamp, Expected, NoteFile, WriteOutcome}, paths::{self, resolve_image, AllowedSet}, rename, session, text::TextFormat};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
@@ -19,12 +19,10 @@ type Allowed = Mutex<AllowedSet>;
 
 struct Dropped(Mutex<AllowedSet>);
 
-const MD_EXTENSIONS: &[&str] = &["md", "markdown"];
-
 fn is_md(p: &Path) -> bool {
     p.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| MD_EXTENSIONS.iter().any(|m| e.eq_ignore_ascii_case(m)))
+        .is_some_and(|e| paths::MD_EXTENSIONS.iter().any(|m| e.eq_ignore_ascii_case(m)))
 }
 
 fn allowed(app: &AppHandle) -> std::sync::MutexGuard<'_, AllowedSet> {
@@ -40,7 +38,7 @@ fn dropped(app: &AppHandle) -> std::sync::MutexGuard<'_, AllowedSet> {
     app.state::<Dropped>().inner().0.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The one path into the allowed set for a note. The asset protocol scope is not widened
+/// The one path into the allowed set for a note the user opens (`session::allow_paths` has those of the session). The asset protocol scope is not widened
 /// here: it gets single image files, granted where Rust hands an image path to the frontend.
 fn allow_note(app: &AppHandle, note: &Path) {
     allowed(app).allow_note(note);
@@ -91,7 +89,7 @@ async fn pick(app: &AppHandle, kind: Pick) -> Result<Option<String>, String> {
             .set_file_name(if name.ends_with(".md") { name } else { format!("{name}.md") })
             .add_filter("Markdown", &["md"])
             .save_file(done),
-        Pick::Open => builder.add_filter("Markdown", MD_EXTENSIONS).pick_file(done),
+        Pick::Open => builder.add_filter("Markdown", paths::MD_EXTENSIONS).pick_file(done),
         Pick::Folder => builder.pick_folder(done),
     }
     let picked = rx.recv().await.ok_or_else(|| "dialog closed unexpectedly".to_string())?;
@@ -335,6 +333,41 @@ fn copy_assets(app: AppHandle, from_note: String, to_note: String) -> Result<Opt
     Ok(Some(PrefixMove { from: link_prefix(&from), to: link_prefix(&to) }))
 }
 
+/// Where a rename would put the note, and how the links to its images change; null without an image folder.
+#[derive(Serialize)]
+struct RenamePlan {
+    path: String,
+    images: Option<PrefixMove>,
+}
+
+#[tauri::command(async)]
+fn plan_rename(app: AppHandle, path: String, name: String) -> Result<RenamePlan, String> {
+    let note = check_path(&app, &path)?;
+    let to = rename::target(&note, &name)?;
+    let images = assets_dir_for(&note).is_dir().then(|| PrefixMove { from: link_prefix(&note), to: link_prefix(&to) });
+    Ok(RenamePlan { path: to.to_string_lossy().into_owned(), images })
+}
+
+/// Renames a note and its image folder in their own folder. `text` is the note with its new links, null
+/// for a note without an image folder.
+#[tauri::command(async)]
+fn rename_note(
+    app: AppHandle,
+    path: String,
+    name: String,
+    text: Option<String>,
+    format: Option<TextFormat>,
+    expected: DiskStamp,
+) -> Result<WriteOutcome, String> {
+    let note = check_path(&app, &path)?;
+    let to = rename::target(&note, &name)?;
+    let done = rename::rename(&note, &to, text.as_deref(), format, expected)?;
+    if matches!(done, WriteOutcome::Written { .. }) {
+        allow_note(&app, &to);
+    }
+    Ok(done)
+}
+
 #[tauri::command(async)]
 fn default_note_folder(app: AppHandle) -> Result<String, String> {
     let dir = app.path().document_dir().map_err(|e| format!("Failed to find Documents: {e}"))?.join("Notes");
@@ -357,25 +390,13 @@ fn new_note_path(app: &AppHandle, folder: &str, name: &str) -> Result<PathBuf, S
 #[tauri::command(async)]
 fn note_name_free(app: AppHandle, folder: String, name: String) -> Result<bool, String> {
     let path = new_note_path(&app, &folder, &name)?;
-    taken(&path).map(|t| !t).map_err(|e| format!("Failed to check {name}: {e}"))
-}
-
-/// A name is taken by an existing note or by an image folder it would inherit.
-fn taken(note: &Path) -> std::io::Result<bool> {
-    Ok(note.try_exists()? || assets_dir_for(note).try_exists()?)
+    note::taken(&path).map(|why| why.is_none()).map_err(|e| format!("Failed to check {name}: {e}"))
 }
 
 #[tauri::command(async)]
 fn claim_new_note(app: AppHandle, folder: String, name: String) -> Result<String, String> {
     let path = new_note_path(&app, &folder, &name)?;
-    if assets_dir_for(&path).try_exists().unwrap_or(true) {
-        return Err(format!("An image folder for {name} already exists"));
-    }
-    match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-        Ok(_) => {}
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(format!("{name} already exists")),
-        Err(e) => return Err(format!("Failed to create {name}: {e}")),
-    }
+    note::claim(&path)?;
     allow_note(&app, &path);
     Ok(path.to_string_lossy().into_owned())
 }
@@ -412,12 +433,7 @@ fn load_session(app: AppHandle) -> Result<SessionLoad, String> {
         session::Loaded::SetAside(p) => return Ok(SessionLoad { raw: None, set_aside: Some(p.to_string_lossy().into_owned()) }),
     };
     let Ok(parsed) = serde_json::from_str::<Value>(&raw) else { unreachable!("checked by session::load") };
-    for p in session::tabs(&parsed).into_iter().filter_map(session::file_path) {
-        allow_note(&app, Path::new(p));
-    }
-    if let Some(folder) = parsed.get("lastFolder").and_then(Value::as_str) {
-        allowed(&app).allow_note_folder(Path::new(folder));
-    }
+    session::allow_paths(&parsed, &mut allowed(&app));
     Ok(SessionLoad { raw: Some(raw), set_aside: None })
 }
 
@@ -523,6 +539,8 @@ pub fn run() {
             stat_note,
             promote_untitled,
             copy_assets,
+            plan_rename,
+            rename_note,
             default_note_folder,
             pick_folder,
             note_name_free,

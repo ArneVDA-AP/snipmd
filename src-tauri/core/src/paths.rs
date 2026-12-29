@@ -123,6 +123,9 @@ pub fn valid_tab_id(id: &str) -> bool {
         && !windows_device(id)
 }
 
+/// The extensions of a note.
+pub const MD_EXTENSIONS: &[&str] = &["md", "markdown"];
+
 /// Why `name` cannot be a new note's file name (a plain `.md` name), in words the first-save bar
 /// shows; `None` when it can.
 pub fn note_name_problem(name: &str) -> Option<&'static str> {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { undo } from '@codemirror/commands';
 import { createEditorState } from './setup';
-import { dropState, getState, initRegistry, setState } from './registry';
+import { applyToTab, dropState, getState, initRegistry, setState } from './registry';
 import { rewriteImagePrefix, rewrittenText } from './links';
 
 initRegistry({ filePathOf: () => null, onChange: () => {} });
@@ -15,7 +15,7 @@ function open(id: string, doc: string) {
 beforeEach(() => void vi.spyOn(Date, 'now').mockReturnValue(Date.now()));
 afterEach(() => {
   vi.restoreAllMocks();
-  ['t1', 't2', 't3', 't4'].forEach(dropState);
+  ['t1', 't2', 't3', 't4', 't5'].forEach(dropState);
 });
 
 describe('rewriteImagePrefix', () => {
@@ -74,6 +74,15 @@ describe('rewriteImagePrefix', () => {
     expect(state.doc.toString()).toBe(doc);
   });
 
+  it('a rename is no undo step: undo takes back the edit before it and keeps the new links', () => {
+    open('t5', '![a](untitled.assets/1.png)');
+    applyToTab('t5', { changes: { from: 0, insert: 'typed ' }, userEvent: 'input.type' });
+    rewriteImagePrefix('t5', MOVE, false);
+    let state = getState('t5')!;
+    undo({ state, dispatch: (tr) => (state = tr.state) });
+    expect(state.doc.toString()).toBe('![a](note.assets/1.png)');
+  });
+
   it('rewrites a tab that is not visible, and a long note fully', () => {
     const doc = 'x\n\n'.repeat(3000) + '![a](untitled.assets/last.png)';
     open('t4', doc);
@@ -90,6 +99,6 @@ describe('rewriteImagePrefix', () => {
     open('t4', doc);
     expect(rewrittenText('t4', MOVE)).toBe('![a](note.assets/1.png) `![b](untitled.assets/2.png)`');
     expect(text('t4')).toBe(doc);
-    expect(rewrittenText('nope', MOVE)).toBe('');
+    expect(() => rewrittenText('nope', MOVE)).toThrow(); // an empty text would go over the note
   });
 });

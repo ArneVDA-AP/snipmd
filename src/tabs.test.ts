@@ -25,7 +25,7 @@ import { scheduleSessionSave } from './session';
 import { petMoment } from './pet';
 import {
   activate, closeTab, cycle, getActiveTab, getLastFolder, getTab, initTabs, loadText, markDirty, markSaved, newUntitled, openCopy, openPath,
-  openPaths, openTab, reopenClosed, restore, setLastFolder, snapshot, getTabs, textOf, toggleMode, moveTab, moveActive, refreshRead, findInRead
+  openPaths, openTab, reopenClosed, restore, setLastFolder, snapshot, getTabs, textOf, toggleMode, moveTab, moveActive, refreshRead, findInRead, recentNotes
 } from './tabs';
 import { openFind } from './editor/search';
 import { inConflict, setConflict } from './diskState';
@@ -37,7 +37,7 @@ const tab = (o: Partial<TabState>): TabState => ({
 });
 const note = (text: string) => ({ text, format: { crlf: true, bom: false }, stamp: { mtimeMs: 1, size: text.length } });
 const session = (tabs: TabState[], active = tabs[0]?.id ?? ''): SessionFile => ({
-  version: 3, activeTabId: active, lastFolder: null, tabs, closedTabs: [], settings: parseSettings(undefined)
+  version: 3, activeTabId: active, lastFolder: null, tabs, closedTabs: [], recent: [], settings: parseSettings(undefined)
 });
 
 const render = vi.fn();
@@ -72,6 +72,62 @@ describe('snapshot', () => {
     expect(getTabs().map((t) => t.content)).toEqual(live);
     expect(getTabs()[0].content).toBe('from disk');
     expect(snap.tabs[0]).not.toBe(getTabs()[0]);
+  });
+});
+
+describe('recent notes (SPEC §4)', () => {
+  const paths = (...names: string[]) => names.map((n) => `C:/n/${n}.md`);
+  beforeEach(() => {
+    vi.mocked(readNote).mockResolvedValue(note('x'));
+  });
+
+  it('are the notes used last, newest first, each once, without the one on screen or an untitled one', async () => {
+    for (const p of paths('a', 'b', 'c')) await openPath(p);
+    expect(recentNotes()).toEqual(paths('b', 'a'));
+    await openPath('c:\\N\\A.md'); // the open tab of a.md, spelled as Windows may
+    expect(recentNotes()).toEqual(paths('c', 'b'));
+    await newUntitled();
+    expect(recentNotes()).toEqual(paths('a', 'c', 'b'));
+  });
+
+  it('keep a note after its tab is closed, and opening it brings back the closed tab', async () => {
+    await openPath('C:/n/a.md');
+    const { id } = getActiveTab()!;
+    await newUntitled();
+    await closeTab(id);
+    expect(recentNotes()).toEqual(paths('a'));
+    await openPath(recentNotes()[0]);
+    expect(getActiveTab()!.id).toBe(id);
+  });
+
+  it('get the path of a first save or Save As, also when another tab is on screen', async () => {
+    await newUntitled();
+    const { id } = getActiveTab()!;
+    await newUntitled();
+    markSaved(id, { text: '', stamp: { mtimeMs: 1, size: 0 }, path: 'C:\\n\\new.md' });
+    expect(recentNotes()).toEqual(paths('new'));
+  });
+
+  it('come back with the session, after a note opened before the restore was done', async () => {
+    await openPath('C:/n/early.md');
+    await restore({ ...session([tab({ id: 's', filePath: 'C:/n/s.md' })]), recent: paths('s', 'early', 'old') });
+    expect(snapshot().recent).toEqual(paths('early', 's', 'old'));
+  });
+
+  it('are 50 at most, the oldest goes', async () => {
+    const old = paths(...Array.from({ length: 50 }, (_, i) => `n${i}`));
+    await restore({ ...session([tab({ id: 'u' })]), recent: old });
+    await openPath('C:/n/new.md');
+    expect(snapshot().recent).toEqual([...paths('new'), ...old.slice(0, 49)]);
+  });
+
+  it('a note that cannot be read is reported and goes to the end; a path that was not in the list stays out', async () => {
+    await restore({ ...session([tab({ id: 'u' })]), recent: paths('usb', 'a') });
+    vi.mocked(readNote).mockRejectedValue(new Error('not found'));
+    await openPath('C:/n/usb.md');
+    expect(showError).toHaveBeenCalledWith('open usb.md', new Error('not found'));
+    await openPath('C:/n/typo.md');
+    expect(recentNotes()).toEqual(paths('a', 'usb'));
   });
 });
 

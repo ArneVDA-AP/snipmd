@@ -1,6 +1,6 @@
 // First-save bar (SPEC §6.2): folder, name and "Other folder…" for a note that has no file yet.
 import type { TabState } from './types';
-import { button, plainField } from './dom';
+import { button, plainField, selectStem } from './dom';
 import { clearInfo, showError, showInfo } from './infobar';
 import { defaultNoteFolder, noteNameFree, pickFolder } from './ipc';
 import { basename } from './paths';
@@ -25,13 +25,17 @@ function firstHeading(text: string): string {
   return /^#{1,6}[ \t]+(.+)$/m.exec(prose)?.[1] ?? '';
 }
 
+const NOTE_NAME = /\.(md|markdown)$/i;
+
 /** What the name field means: `.md` is added when the user left it off. */
-function noteFileName(value: string): string {
+export function noteFileName(value: string): string {
   const name = value.trim();
-  return name && !/\.(md|markdown)$/i.test(name) ? `${name}.md` : name;
+  return name && !NOTE_NAME.test(name) ? `${name}.md` : name;
 }
 
-function proposeName(text: string): string {
+/** The name the user gave the tab, else the first heading, else the date. */
+function proposeName(title: string, text: string): string {
+  if (NOTE_NAME.test(title)) return title;
   const heading = firstHeading(text);
   const s = slug(heading);
   if (s) return `${s}.md`;
@@ -76,7 +80,7 @@ export async function askFirstSave(tab: TabState, text: string): Promise<FirstSa
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'firstsave-name';
-    input.value = proposeName(text);
+    input.value = proposeName(tab.title, text);
     plainField(input);
     input.setAttribute('aria-label', 'File name');
     // Why Save is off, next to the field: a refused name must not look like a frozen button.
@@ -126,7 +130,7 @@ export async function askFirstSave(tab: TabState, text: string): Promise<FirstSa
     showInfo({ kind: 'info', text: 'Save as', key, body, onClose: () => finish(null) });
 
     input.focus();
-    input.setSelectionRange(0, Math.max(0, input.value.length - '.md'.length));
+    selectStem(input);
     check();
   });
 }

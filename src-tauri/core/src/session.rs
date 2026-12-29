@@ -130,14 +130,31 @@ pub fn known_texts(app_data: &Path) -> Option<HashMap<String, Option<String>>> {
     Some(live)
 }
 
-/// Nulls every file path (open and closed tabs) and `lastFolder` outside `allowed`, so a compromised
-/// page cannot plant paths for the next start; a tab without a path restores as untitled. Returns
-/// how many were dropped.
+/// Allows the paths the stored session names: the notes of open and closed tabs, the recent notes
+/// (SPEC §4) and `lastFolder`. `drop_unallowed` checks the same ones on every save.
+pub fn allow_paths(session: &Value, allowed: &mut AllowedSet) {
+    let recent = session.get("recent").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+    for p in tabs(session).into_iter().filter_map(file_path).chain(recent) {
+        allowed.allow_note(Path::new(p));
+    }
+    if let Some(folder) = session.get("lastFolder").and_then(Value::as_str) {
+        allowed.allow_note_folder(Path::new(folder));
+    }
+}
+
+/// Drops every path outside `allowed`, so a compromised page cannot plant one for the next start:
+/// file paths (open and closed tabs) and `lastFolder` become null, recent notes leave the list. A
+/// tab without a path restores as untitled. Returns how many were dropped.
 pub fn drop_unallowed(session: &mut Value, allowed: &AllowedSet) -> usize {
     let mut dropped = 0;
     if session.get("lastFolder").and_then(Value::as_str).is_some_and(|f| !allowed.may_create_in(Path::new(f))) {
         session["lastFolder"] = Value::Null;
         dropped += 1;
+    }
+    if let Some(recent) = session.get_mut("recent").and_then(Value::as_array_mut) {
+        let before = recent.len();
+        recent.retain(|p| p.as_str().is_some_and(|p| allowed.check(Path::new(p)).is_ok()));
+        dropped += before - recent.len();
     }
     for tab in tabs_mut(session) {
         if file_path(tab).is_some_and(|p| allowed.check(Path::new(p)).is_err()) {
