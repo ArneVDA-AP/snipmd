@@ -9,7 +9,7 @@ The rules for every change to SnipMD, whoever writes it. Behaviour is defined in
 ## Stack
 - Tauri v2 (Rust) + vanilla TypeScript + Vite + CodeMirror 6 + `marked`.
 - No UI frameworks (React, Vue, Svelte), no Tailwind, no web fonts. New dependencies need a reason that fits §9 of the spec (size, startup time).
-- Tauri v2 imports only: `@tauri-apps/api/core` (`invoke`, `convertFileSrc`), `@tauri-apps/api/window`, `@tauri-apps/api/event`. Never `@tauri-apps/api/tauri`.
+- Tauri v2 imports only: `@tauri-apps/api/core` (`invoke`, `convertFileSrc`) and `@tauri-apps/api/event`. Never `@tauri-apps/api/tauri`, and not `@tauri-apps/api/window`: `src/ipc.ts` sends the few window commands the app uses itself (see *Startup size* in `ARCHITECTURE.md`).
 
 ## Guardrails (do not violate)
 
