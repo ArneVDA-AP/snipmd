@@ -58,6 +58,8 @@ export interface SessionFile {
   /** Open tabs in strip order. */
   tabs: TabState[];
   closedTabs: ClosedTab[];
+  /** Paths of the notes used last, newest first (SPEC §4). */
+  recent: string[];
   settings: Settings;
 }
 

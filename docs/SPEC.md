@@ -45,6 +45,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
   - **Match count in find**: on by default.
   - **Spell check**: off by default (§5).
   - **Show Snip**: on by default.
+- **Open Recent** (`Ctrl+P`): the same bar with the notes used last, newest first, without the one on screen. Each row shows the note's name and its folder. Typing filters on both, `Enter` opens the note, and a note that is open already shows its tab. `Ctrl+P` or `Esc` closes. SnipMD remembers the last 50 notes on disk; the list only holds notes the user opened or saved in it, and it never searches folders. A note that cannot be read is reported and moves to the end of the list, since its drive may come back.
 - **Snip** is an 11×11 pixel crab that lives right of the `+` button, about 22 px tall (22 px at 100%, 150% and 200%), sized to a whole number of screen pixels per cell so it stays sharp at every display scale. It reacts only to the app's own moments, never to typing: it claps when an image lands in a note (paste or drop), sighs with relief when a closed tab comes back, and looks worried for 4 seconds when a note changed outside SnipMD and a choice waits (the info bar keeps the choice; Snip does not repeat it).
   - **Walking.** Each of those moments belongs to a tab, and Snip plays it on that tab: it walks sideways along the tab bar, one cell per step, slow to start and to stop, looking where it goes. It stops left of the tab's close button, which stays free, plays the moment, walks back and looks back over the bar before it turns round. A walk takes at most 1.4 s, however far the tab. If that spot is scrolled out of the strip, Snip plays the moment where it stands. A newer moment takes it to its own tab from wherever it is.
   - **Naps.** It falls asleep after 10 minutes without a save (a note reloaded from disk is not one). The next save brings a friend, the same crab with the two colours swapped (lime body, purple claws), who walks in from the right edge of the window and taps it awake. Snip turns to it, they clap together, they wave, and the friend walks off while Snip watches it go.
@@ -127,7 +128,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 ## 7. Session and recovery
 
 - **One store**: `%APPDATA%/com.snipmd.desktop/session.json`. No localStorage.
-- Contents: open tabs in strip order (id, file path or null, content for untitled and dirty tabs, cursor, scroll, mode), active tab, last-used folder, closed-tabs list, the command menu's toggles. A session without toggles (an older file) gets the defaults.
+- Contents: open tabs in strip order (id, file path or null, content for untitled and dirty tabs, cursor, scroll, mode), active tab, last-used folder, closed-tabs list, the recent notes (paths only, §4), the command menu's toggles. A session without toggles (an older file) gets the defaults; one without recent notes starts with those of its open and closed tabs.
 - Written atomically, debounced to at most every 500 ms while typing, and immediately after: a paste, opening/closing a tab, a save, window blur, app close.
 - On startup: restore all tabs. For disk-backed tabs that were clean, read the file from disk (never trust the cached copy). For dirty ones, compare with disk and show the conflict bar if the file changed meanwhile. A tab the user makes or opens before the restore is done stays, after the restored tabs, and stays the active one; an untitled one takes a number no restored tab uses.
 - **Closed tabs**: `Ctrl+W` (or middle-click) closes immediately. A bottom info bar shows "<name> closed, with N screenshots. [Restore] Ctrl+Shift+T" for 8 seconds. `Ctrl+Shift+T` restores the most recent closed tab, including after restart. The list keeps the last 20 closed tabs or 14 days, whichever is shorter. When the close could not write the note, a bar says that its changes are not on disk until the tab is restored or a later write succeeds.
@@ -139,7 +140,7 @@ Opening a Markdown file from someone else must never run code or touch files.
 - Read mode HTML is sanitized (DOMPurify or equivalent): no scripts, no event handlers, no iframes, no `javascript:` URLs. Images only from the note's own folders or `http(s)`.
 - Read-mode controls (Copy buttons, live task checkboxes, highlighted code) are the app's, added to the sanitized DOM; a note's own HTML can neither create them nor point one at its text. A note's own form controls are shown disabled; a click on one inside a link opens the link.
 - Strict CSP in `tauri.conf.json` (no `unsafe-inline` scripts, `connect-src` none beyond IPC).
-- Rust commands only read or write paths inside an **allowed set**: files the user opened (dialog, CLI, drag-drop, single-instance forward, session restore), their `<stem>.assets/` folders, and `%APPDATA%/com.snipmd.desktop/`. Relative image paths are resolved and checked to stay inside the note's folder (no `..`, no absolute paths).
+- Rust commands only read or write paths inside an **allowed set**: files the user opened (dialog, CLI, drag-drop, single-instance forward, session restore with its recent notes), their `<stem>.assets/` folders, and `%APPDATA%/com.snipmd.desktop/`. Relative image paths are resolved and checked to stay inside the note's folder (no `..`, no absolute paths).
 - Asset protocol scope is extended at runtime per image file the app resolved or saved, never a folder or `**/*`.
 - No `tauri-plugin-fs`; all file access goes through the scoped commands.
 
@@ -165,6 +166,7 @@ WebView2 takes about 0.6 s to start before any page loads, and an app cannot sho
 |---|---|
 | `Ctrl+T` / `Ctrl+N` | New untitled tab |
 | `Ctrl+O` | Open file |
+| `Ctrl+P` | Open a recent note |
 | `Ctrl+S` | Save (first save: info bar) |
 | `Ctrl+Shift+S` | Save As |
 | `Ctrl+W` | Close tab |
@@ -193,13 +195,13 @@ A held key acts once, except moving between tabs, and `Ctrl+Backspace`, `Ctrl+De
 
 **v1 — in:** tabs; new, open, save, save as; paste and drop screenshots, inline display, expand; session restore and closed-tab restore; find and replace; read mode; open via double-click, drag, CLI; follows Windows light/dark.
 
-**Added after 1.0:** the command menu and its toggles (§4), code highlighting (§5), the read-mode extras (line breaks, clickable tasks, Copy buttons, §5) and list and quote editing (§5), moving tabs (§4, §10), Snip (§4), one tab per note (§6.4).
+**Added after 1.0:** the command menu and its toggles (§4), code highlighting (§5), the read-mode extras (line breaks, clickable tasks, Copy buttons, §5) and list and quote editing (§5), moving tabs (§4, §10), Snip (§4), one tab per note (§6.4), recent notes (§4).
 
 **v1 — deliberately out:** theme gallery, font choice, a settings screen (choices go through the command menu); folder or outline sidebar; split view; export to HTML or PDF; sync, accounts, sharing; plugins, AI features; Linux builds.
 
 **macOS:** in testing as §13 describes; ad-hoc signed builds until there is a Developer ID. Linux stays out.
 
-**Later, not scheduled:** `Ctrl+P` quick open over recent files (#93). Share as one file: export to TextPack (zip of note + images) and import `.textpack` / `.textbundle` (#94). A diff view for a note changed outside SnipMD (#95). The working format stays plain Markdown.
+**Later, not scheduled:** Share as one file: export to TextPack (zip of note + images) and import `.textpack` / `.textbundle` (#94). A diff view for a note changed outside SnipMD (#95). The working format stays plain Markdown.
 
 ## 13. macOS
 
@@ -220,7 +222,7 @@ Labels and tooltips show the macOS keys (⌘ ⌥ ⇧ ⌃).
 
 **Menu bar.** macOS needs one: the webview's clipboard keys only work through an Edit menu.
 - SnipMD: About, Hide, Hide Others, Show All, Quit.
-- File: New Tab, Open…, Save, Save As…, Close Tab, Reopen Closed Tab.
+- File: New Tab, Open…, Open Recent…, Save, Save As…, Close Tab, Reopen Closed Tab.
 - Edit: Undo, Redo, Cut, Copy, Paste, Paste as Plain Text, Select All, Find, Replace.
 - View: Command Menu…, Read Mode, Enter Full Screen.
 - Window: Minimize, Zoom.
@@ -252,7 +254,7 @@ Every item runs the same command as its key. `Cmd+W` closes the tab, never the w
 | 2 | Writing view | Raw Markdown with light styling; live preview later, maybe |
 | 3 | Default folder for new notes | Last used; first time `Documents\Notes` |
 | 4 | Image location | One folder per note, `<stem>.assets/` |
-| 5 | Finding notes | `Ctrl+P` recent files later (#93); no sidebar |
+| 5 | Finding notes | `Ctrl+P` over the notes used last (#93); no sidebar, no search through folders |
 | 6 | External change with local edits | Open disk version · Reload · Keep mine; a diff view later (#95) |
 | 7 | Rename | Save As to the same folder; SnipMD never deletes user files |
 | 8 | Warning when quitting | None: autosave and the session already keep everything (§3.3) |
