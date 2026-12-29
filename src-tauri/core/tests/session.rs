@@ -1,9 +1,8 @@
 mod common;
 
-use common::TempDir;
+use common::{names, TempDir};
 use snipmd_core::session::{load, set_aside, Loaded};
 use std::fs;
-use std::path::Path;
 
 fn dir(name: &str) -> TempDir {
     TempDir::new(&format!("session-{name}"))
@@ -11,12 +10,6 @@ fn dir(name: &str) -> TempDir {
 
 fn json(s: &str) -> bool {
     s.trim_start().starts_with('{')
-}
-
-fn names(d: &Path) -> Vec<String> {
-    let mut v: Vec<String> = fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    v.sort();
-    v
 }
 
 #[test]

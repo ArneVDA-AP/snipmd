@@ -2,7 +2,7 @@
 // system draws the window buttons at the left of the bar (SPEC §13).
 // Tabs are kept per id and updated in place, so focus and hover survive a redraw.
 import { appWindow } from './ipc';
-import { button } from './dom';
+import { button, plainField, selectStem } from './dom';
 import { icon } from './icons';
 import { IS_MAC, keys } from './platform';
 import type { TabState } from './types';
@@ -16,6 +16,10 @@ interface TitlebarHandlers {
   toggleMode: () => void;
   /** A tab dragged to position `toIndex` among the open tabs. */
   move: (id: string, toIndex: number) => void;
+  /** The name typed for a tab; false when it is refused. */
+  rename: (id: string, name: string) => Promise<boolean>;
+  /** The name field is gone, renamed or not. */
+  renameEnded: (id: string) => void;
 }
 
 interface TabEl {
@@ -86,6 +90,8 @@ export class Titlebar {
   readonly petSlot: HTMLElement;
   private activeId = '';
   private drag: Drag | null = null;
+  /** The tab whose name is being typed; `end` puts its title back. */
+  private naming: { id: string; end: () => void } | null = null;
   /** The click that ends a drag arrives after pointerup and must do nothing. */
   private swallowClick = false;
 
@@ -160,6 +166,9 @@ export class Titlebar {
     el.addEventListener('pointercancel', (e) => this.endDrag(e, el, false));
     // A click never puts focus on the tab (the note keeps it); middle-click shows no autoscroll cursor.
     el.addEventListener('mousedown', (e) => e.preventDefault());
+    el.addEventListener('dblclick', (e) => {
+      if (!(e.target as HTMLElement).closest('.tab-close')) this.rename(id);
+    });
     el.addEventListener('auxclick', (e) => {
       if (e.button === 1) {
         e.preventDefault();
@@ -169,7 +178,67 @@ export class Titlebar {
     return { el, title, close };
   }
 
+  /** The tab's name becomes a field (SPEC §6.4): Enter renames, Esc or leaving the field does not. */
+  rename(id: string): void {
+    if (this.naming?.id === id) return;
+    if (id !== this.activeId) this.h.select(id);
+    const t = this.els.get(id);
+    if (!t) return;
+    this.naming?.end();
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'tab-name';
+    input.value = t.title.textContent!;
+    input.setAttribute('aria-label', 'File name');
+    plainField(input);
+    // The tab selects, drags and keeps the focus in the note; in the field the mouse places the cursor.
+    for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick']) input.addEventListener(type, (e) => e.stopPropagation());
+
+    const naming = {
+      id,
+      end: () => {
+        if (this.naming !== naming) return; // removing the field blurs it, which ends here again
+        this.naming = null;
+        input.remove();
+        t.title.hidden = false;
+        this.h.renameEnded(id);
+      }
+    };
+    const leave = (): void => {
+      naming.end();
+      this.h.open(id);
+    };
+    const submit = async (): Promise<void> => {
+      input.readOnly = true; // also says that a rename runs
+      const done = await this.h.rename(id, input.value);
+      input.readOnly = false;
+      if (this.naming !== naming) return; // the user went to another tab
+      if (done) return leave();
+      input.classList.add('refused');
+      input.focus();
+    };
+    input.addEventListener('input', () => input.classList.remove('refused'));
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+      e.preventDefault();
+      if (input.readOnly || e.repeat) return;
+      if (e.key === 'Enter') void submit();
+      else leave();
+    });
+    // Another window in front keeps the field, to look up a name there.
+    input.addEventListener('blur', () => {
+      if (!input.readOnly && document.hasFocus()) naming.end();
+    });
+
+    t.title.hidden = true;
+    t.title.after(input);
+    this.naming = naming;
+    input.focus();
+    selectStem(input);
+  }
+
   render(tabs: readonly TabState[], activeId: string): void {
+    if (activeId !== this.activeId) this.naming?.end();
     const focusedId = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.tab')?.dataset.id;
     const live = new Set<string>();
     const list = tabs.map((tab) => {
@@ -279,10 +348,10 @@ export class Titlebar {
     for (const t of this.els.values()) t.el.classList.remove('drop-before', 'drop-after');
   }
 
-  /** Arrows, Home and End move focus along the strip; Enter or Space opens; Delete closes. */
+  /** Arrows, Home and End move focus along the strip; Enter or Space opens; Delete closes; F2 renames. */
   private onKey(e: KeyboardEvent): void {
     const id = (e.target as HTMLElement).closest<HTMLElement>('.tab')?.dataset.id;
-    if (!id || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!id || e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLInputElement) return;
     if (e.repeat && (e.key === 'Delete' || e.key === 'Enter' || e.key === ' ')) return e.preventDefault(); // a held key acts once
     const i = this.order.indexOf(id);
     const move = (j: number): void => {
@@ -299,6 +368,7 @@ export class Titlebar {
       case 'End': move(this.order.length - 1); break;
       case 'Enter': case ' ': this.h.open(id); break;
       case 'Delete': this.h.close(id); break;
+      case 'F2': this.rename(id); break;
       default: return;
     }
     e.preventDefault();

@@ -29,3 +29,9 @@ export function idle(fn: () => void): () => void {
   const id = setTimeout(fn, 200);
   return () => clearTimeout(id);
 }
+
+/** Selects a file name without its extension, so typing keeps that. */
+export function selectStem(input: HTMLInputElement): void {
+  const dot = input.value.lastIndexOf('.');
+  input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
+}

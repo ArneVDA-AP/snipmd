@@ -63,6 +63,7 @@ mod mac {
                         &sep()?,
                         &cmd("save", "Save", "CmdOrCtrl+S")?,
                         &cmd("save-as", "Save As…", "CmdOrCtrl+Shift+S")?,
+                        &cmd("rename", "Rename…", "F2")?,
                         &sep()?,
                         &cmd("close-tab", "Close Tab", "CmdOrCtrl+W")?,
                         &cmd("reopen-tab", "Reopen Closed Tab", "CmdOrCtrl+Shift+T")?,

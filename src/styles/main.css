@@ -144,6 +144,8 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--line-strong
 /* Thin separators between inactive tabs, hidden next to the active or hovered tab. */
 .tab:not(.active):not(:hover) + .tab:not(.active):not(:hover)::before { content: ''; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 1px; background: var(--line-strong); }
 .tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-name { flex: 1; min-width: 112px; height: 20px; padding: 0 var(--s1); border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--bg); color: var(--text); font: inherit; }
+.tab-name:focus { outline: none; }
 .tab-mode { display: none; color: var(--text-muted); }
 .tab.read .tab-mode { display: block; }
 /* Close button and unsaved dot share one slot: the dot shows until the tab is hovered or active. */
@@ -217,10 +219,10 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--line-strong
 .infobar .firstsave-folder { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .firstsave-name { width: 240px; height: 28px; padding: 0 var(--s2); border: 1px solid var(--line-strong); border-bottom: 2px solid var(--accent); border-radius: var(--r-sm); background: var(--bg); color: var(--text); font: inherit; }
 .firstsave-name:focus { outline: none; border-color: var(--accent); }
-.firstsave-name.taken { border-color: var(--error-fg); color: var(--error-fg); }
+.tab-name.refused, .firstsave-name.taken { border-color: var(--error-fg); color: var(--error-fg); }
 .firstsave-why { color: var(--error-fg); }
 .firstsave-why:empty { display: none; }
-.firstsave-name::selection { background: var(--selection); color: var(--text-strong); }
+.tab-name::selection, .firstsave-name::selection { background: var(--selection); color: var(--text-strong); }
 
 /* Workspace */
 .workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }

@@ -50,6 +50,8 @@ Merged on 2026-12-27, a contributor's pull requests, each reviewed first:
 
 **Open Recent** (#93), built on `feature/quick-open`, on top of `run28/startup-room`: SPEC §4 has the behaviour. The list is part of the session, so Rust allows its notes at start and takes a path it did not allow out of it on every save. The startup JS is 431,277 with it. To do on Windows before the merge: open three notes, close them all, restart SnipMD, press `Ctrl+P`, type part of a folder's name and press Enter. The note opens, the folders are written with `\`, and no print window shows.
 
+**Renaming from the tab** (#59), built on `feature/rename-tab`, on top of `feature/quick-open`: SPEC §6.4 has the behaviour. It is a proposal: #59 waits for the owner's choice, and it changes decision 7 of SPEC §14 (rename was Save As). The startup JS is 433,972 with it. Checked: the tests, and by hand in the real window on macOS, light and dark. To do on Windows before the merge: rename a note with an image while the image is open in another program (nothing may change, and the info bar says why), then again with that program closed; rename `labo.md` to `Labo.md`; rename a note that Obsidian has open.
+
 The release on 2026-12-27, after the owner's go:
 - #100 was merged with CI green and the tag pushed on the merge commit. *Release Windows* run 20 built and published the three Windows files. *Release macOS* run 11 with *publish* added the preview `.dmg`; its build job with the acceptance probes passed.
 - The published setup was downloaded and checked: 1,550,489 bytes, FileVersion 1.1.0, and its SHA-256 equals the one GitHub lists for the release file. The Windows files are not code-signed (see *Code signing* under Decisions in force).
@@ -68,7 +70,7 @@ Checked before the tag on 2026-12-27, on `d641453`, which has the app code of th
 
 Waiting for the owner's choice:
 - Accounts and settings: the Apple Developer Program, SignPath, the asset pack, deleting merged branches automatically (#29), the way of working (#22).
-- Product: a notice about a newer version (#51) and with it the setup page (#74); plugins or core (#81, with #58 and #82 to #91); renaming from the tab (#59); a permission for the window title (#53); whether #54, #55 and #56 still belong to SnipMD; which of #94 and #95 comes first; the native-core research (#99); the spell check language (#109); a `.markdown` name in the first-save bar (#98 item 4); what Snip does when its tab closes or moves, whether its friend turns round, and how long the friend's walk may take (#106 items 3, 4 and 6).
+- Product: a notice about a newer version (#51) and with it the setup page (#74); plugins or core (#81, with #58 and #82 to #91); renaming from the tab (#59, built on a branch, above); a permission for the window title (#53); whether #54, #55 and #56 still belong to SnipMD; which of #94 and #95 comes first; the native-core research (#99); the spell check language (#109); a `.markdown` name in the first-save bar (#98 item 4); what Snip does when its tab closes or moves, whether its friend turns round, and how long the friend's walk may take (#106 items 3, 4 and 6).
 - Files and data: the size from which a file is refused, mixed line endings, closed untitled tabs that age out, nested lists that are slow in read mode (#39); an empty file after a failed first save, a note that is a link, access rights and the visible `.tmp`, a drive that is missing at start, old sessions without a stamp, a clock far ahead, images in a "(closed)" copy (#25); performance (#26).
 - *Other folder…* in the first-save bar (#80): not built. Removing it also takes the native dialog, and the overwrite of an existing file, away from Save As of an untitled tab, and the folder picker on macOS is unchecked.
 - Buildable, if he wants them: the snapshot during a reopen and commands on non-Latin layouts (#39), the button order in the restore bar and the other structure items (#27), the remaining test gaps (#98 item 7: a change of the display scale, and a tab that closes or moves during a walk).
@@ -85,7 +87,7 @@ Not blocking 1.1: the **Mac test** (`TESTPLAN-MAC.md` on `test/mac-20261026`), b
 ## After 1.1: plugins
 Tester feedback (2026-10-31) asked for a dozen features, filed as #82–#91 plus #58. The owner's direction: keep the core to the core loop and its guarantees, and make the rest plugins (#81), with a guide so users and their agents can write their own. Not decided yet. It changes SPEC §12, which lists plugins as out. The design is on the branch `claude/plugin-design` (2026-11-01): plugins as folders, off by default, a token theme or one script in its own worker; its sandbox numbers are from Chromium on Linux, not WebView2, and six choices wait for the owner. The native-core research (#99, branch `claude/native-core-research`) advises to keep the webview. Until it is decided, the feature issues stay unbuilt; each names where it would live (core, extension point, or plugin).
 
-Backlog besides that: #80, renaming a note by double-clicking its tab (#59), telling users about a newer version (#51).
+Backlog besides that: #80, telling users about a newer version (#51).
 
 ## After v1
 - Issues: [#25](../../issues/25) data-safety edge cases, [#26](../../issues/26) performance, [#27](../../issues/27) code structure, [#29](../../issues/29) tooling.

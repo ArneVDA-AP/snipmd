@@ -13,7 +13,7 @@ import { mountInfobar } from './infobar';
 import { defaultNoteFolder, noteNameFree, pickFolder } from './ipc';
 import { getLastFolder } from './tabs';
 
-const tab = { id: 't1' } as TabState;
+const tab = { id: 't1', title: 'Untitled-1' } as TabState;
 let top: HTMLElement;
 
 const flush = async (): Promise<void> => {
@@ -60,6 +60,18 @@ describe('first-save bar', () => {
     expect(input().value).toBe('real-title.md');
     await open('~~~\n# not this\n');
     expect(input().value).toMatch(/^note-\d{8}\.md$/);
+  });
+
+  it('proposes the name the user gave the tab before the heading; a copy of a note has none', async () => {
+    void askFirstSave({ id: 't1', title: 'mine.md' } as TabState, '# Plan');
+    await flush();
+    expect(input().value).toBe('mine.md');
+    void askFirstSave({ id: 't3', title: 'mine.markdown' } as TabState, '');
+    await flush();
+    expect(input().selectionEnd).toBe('mine'.length);
+    void askFirstSave({ id: 't2', title: 'labo.md (disk)' } as TabState, '# Plan');
+    await flush();
+    expect(input().value).toBe('plan.md');
   });
 
   it('adds .md to a name typed without it', async () => {

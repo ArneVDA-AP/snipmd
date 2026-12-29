@@ -16,6 +16,7 @@ const m = vi.hoisted(() => {
     bars: [] as { key: string; body?: HTMLElement }[],
     newUntitled: fn(),
     openPath: fn(),
+    startRename: vi.fn(),
     toggleMode: fn(),
     findInRead: fn(),
     saveTab: fn(),
@@ -68,9 +69,10 @@ vi.mock('./tabs', () => ({
   preloadReader: () => {},
   recentNotes: () => m.recent,
   restore: async () => {},
+  startRename: m.startRename,
   toggleMode: m.toggleMode
 }));
-vi.mock('./saving', () => ({ flushDirty: m.flushDirty, saveAs: m.saveAs, saveTab: m.saveTab, scheduleAutosave: () => {} }));
+vi.mock('./saving', () => ({ flushDirty: m.flushDirty, renameTab: async () => true, saveAs: m.saveAs, saveTab: m.saveTab, scheduleAutosave: () => {} }));
 vi.mock('./session', () => ({ loadSession: async () => ({ session: null, setAside: null }), scheduleSessionSave: m.saveSession }));
 vi.mock('./external', () => ({ startExternalWatch: () => {} }));
 vi.mock('./perf', () => ({ markReady: () => {}, markStep: () => {} }));
@@ -253,6 +255,16 @@ describe('find in read mode', () => {
     expect(e.defaultPrevented).toBe(true);
     await flush();
     calledOnly(f());
+  });
+});
+
+describe('F2 renames the note of the shown tab', () => {
+  it('once for a held key, and only without Ctrl or another modifier', () => {
+    expect(press('F2', { ctrlKey: false }).defaultPrevented).toBe(true);
+    press('F2', { ctrlKey: false, repeat: true });
+    press('F2');
+    press('F2', { ctrlKey: false, shiftKey: true });
+    expect(m.startRename.mock.calls).toEqual([['a']]);
   });
 });
 

@@ -33,3 +33,11 @@ impl Drop for TempDir {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+
+/// Every file and folder in `d`, by its name as stored.
+#[allow(dead_code)] // each test file compiles this module for itself
+pub fn names(d: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    v.sort();
+    v
+}

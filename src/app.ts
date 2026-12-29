@@ -5,7 +5,7 @@ import { loadSession, scheduleSessionSave } from './session';
 import { getSetting, initSettings, parseSettings, SETTINGS, toggleSetting } from './settings';
 import { toggleMenu, type Command } from './commandMenu';
 import type { SettingKey } from './types';
-import { flushDirty, saveAs, saveTab, scheduleAutosave } from './saving';
+import { clearRenameError, flushDirty, renameTab, saveAs, saveTab, scheduleAutosave } from './saving';
 import { startExternalWatch } from './external';
 import { handleDrop } from './drop';
 import { markReady, markStep } from './perf';
@@ -47,6 +47,7 @@ import {
   preloadReader,
   recentNotes,
   restore,
+  startRename,
   toggleMode
 } from './tabs';
 
@@ -107,6 +108,7 @@ const COMMANDS: readonly Command[] = [
   { id: 'open-recent', title: 'Open Recent…', keys: 'Ctrl+P', run: () => openRecent() },
   { id: 'save', title: 'Save', keys: 'Ctrl+S', run: () => onActive(saveTab) },
   { id: 'save-as', title: 'Save As…', keys: 'Ctrl+Shift+S', run: () => onActive(saveAs) },
+  { id: 'rename', title: 'Rename…', keys: 'F2', run: () => onActive(startRename) },
   { id: 'close-tab', title: 'Close Tab', keys: 'Ctrl+W', run: () => onActive(closeTabWithRestore) },
   { id: 'reopen-tab', title: 'Reopen Closed Tab', keys: 'Ctrl+Shift+T', run: () => restoreClosedTab() },
   { id: 'read-mode', title: 'Toggle Read Mode', keys: 'Ctrl+E', run: () => toggleMode() },
@@ -155,7 +157,7 @@ const menuRows = COMMANDS.filter((c) => c.id !== 'command-menu');
  */
 function commandFor(e: KeyboardEvent): string | undefined {
   const combo = (e.shiftKey ? 'shift+' : '') + e.key.toLowerCase();
-  const id = combo === 'n' ? 'new-tab' : COMMANDS.find((c) => c.keys && !c.keys.includes('Alt+') && c.keys.replace(/^Ctrl\+/, '').toLowerCase() === combo)?.id;
+  const id = combo === 'n' ? 'new-tab' : COMMANDS.find((c) => c.keys?.toLowerCase() === `ctrl+${combo}`)?.id;
   // In the note CodeMirror handles find and replace itself; outside it (tab strip, a bar) and in read mode, open the panel here.
   if ((id === 'find' || id === 'replace') && getActiveTab()?.mode !== 'read' && document.activeElement?.closest('.cm-editor')) return undefined;
   return id;
@@ -201,6 +203,11 @@ function registerKeys(titlebar: Titlebar): void {
       if (!e.repeat) cycleRegion(titlebar, e.shiftKey);
       return;
     }
+    if (e.key === 'F2' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      if (!e.repeat) runCommand('rename');
+      return;
+    }
     if (!commandKey(e) || e.altKey) return;
     // A held key acts once (a held Ctrl+W would empty the window); only moving between tabs repeats,
     // and editing by word in a field, which the webview does itself.
@@ -225,7 +232,9 @@ export async function startApp(root: HTMLElement): Promise<void> {
     close: (id) => void closeTabWithRestore(id),
     newTab: () => void newUntitled(),
     toggleMode: () => void toggleMode(),
-    move: (id, toIndex) => moveTab(id, toIndex)
+    move: (id, toIndex) => moveTab(id, toIndex),
+    rename: (id, name) => renameTab(id, name),
+    renameEnded: (id) => clearRenameError(id)
   });
   initTabs({ editor: byId('editorPane'), read: byId('readPane') }, titlebar, scheduleAutosave);
   registerKeys(titlebar);

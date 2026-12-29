@@ -30,7 +30,7 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 ## 4. Window and UI
 
 - Frameless window (`decorations: false`). One 34px top bar containing, left to right:
-  - Tab strip: `filename.md` or `Untitled-N`, where N is the lowest number no open or closed tab uses. A dot marks unsaved changes. Middle-click closes; dragging a tab moves it. Tabs shrink and truncate; the strip scrolls horizontally when full.
+  - Tab strip: `filename.md` or `Untitled-N`, where N is the lowest number no open or closed tab uses. A dot marks unsaved changes. Middle-click closes; dragging a tab moves it; double-clicking it renames its note (§6.4). Tabs shrink and truncate; the strip scrolls horizontally when full.
   - `+` button (new tab).
   - Snip, a small pixel crab (below).
   - Drag region (`data-tauri-drag-region`) filling the remaining space.
@@ -116,7 +116,11 @@ Everything in this spec serves these three steps. The keys are the Windows ones;
 - **First save of an untitled tab**: move `scratch/<tab-id>/` to `<new-stem>.assets/` (rename; fall back to copy + delete across drives) and rewrite links `untitled.assets/` → `<new-stem>.assets/` in the buffer. The rewrite is one undoable transaction.
 - **Save As** of a disk note (`Ctrl+Shift+S`): copy the image folder to `<new-stem>.assets/` (never overwriting a file there) and rewrite links; the tab continues as the new note. Save As keeps the original note and folder intact, also in the same folder.
 - **One tab per note**: a first save or Save As never takes the path of a note open in another tab, or one another tab is saving to; the info bar says which of the two and the tab stays as it was. A closed tab may hold it: reopening it shows the open tab, and its unsaved text opens as a read-only copy. A session with two open tabs on one path comes back with the first of them; unsaved text of the other that differs opens as a read-only copy too.
-- **Rename** in v1 is Save As to the same folder; SnipMD never deletes the old note or its images. The user removes them in Explorer.
+- **Rename** (double-click a tab, `F2`, or *Rename…* in the command menu): the name in the tab becomes a field with everything but the extension selected. `Enter` renames; `Esc` or a click elsewhere leaves the name as it was. The extension stays, typed or not.
+  - An untitled tab gets the name as its title, and its first save proposes it instead of the heading.
+  - A note on disk is renamed in its own folder, together with its `<stem>.assets/` folder, and the links in the note follow. Unsaved edits are written first. The new links are no undo step, since undo does not rename the files back. Links in other notes stay as they are.
+  - Refused, with the reason in the info bar and the field still open: a name that is taken by a note or an image folder or cannot be a file name, a note open or being saved in another tab, and a note with a conflict (§6.1).
+  - Nothing is lost on the way. A note with images is first written whole under its new name, then the image folder moves, and only then the old file goes. A step that fails puts everything back under the old name; a power cut in between leaves a second copy of the note at most. A note with images is not renamed when it is a link to a file elsewhere, or when `labo.md` and `labo.markdown` share the image folder.
 - Only links that start with the exact old prefix are rewritten, and all of them, however long the note is: the window waits while a very long note is read for its links.
 
 ### 6.5 Cleanup
@@ -169,6 +173,7 @@ WebView2 takes about 0.6 s to start before any page loads, and an app cannot sho
 | `Ctrl+P` | Open a recent note |
 | `Ctrl+S` | Save (first save: info bar) |
 | `Ctrl+Shift+S` | Save As |
+| `F2` | Rename the note |
 | `Ctrl+W` | Close tab |
 | `Ctrl+Shift+T` | Restore closed tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
@@ -195,7 +200,7 @@ A held key acts once, except moving between tabs, and `Ctrl+Backspace`, `Ctrl+De
 
 **v1 — in:** tabs; new, open, save, save as; paste and drop screenshots, inline display, expand; session restore and closed-tab restore; find and replace; read mode; open via double-click, drag, CLI; follows Windows light/dark.
 
-**Added after 1.0:** the command menu and its toggles (§4), code highlighting (§5), the read-mode extras (line breaks, clickable tasks, Copy buttons, §5) and list and quote editing (§5), moving tabs (§4, §10), Snip (§4), one tab per note (§6.4), recent notes (§4).
+**Added after 1.0:** the command menu and its toggles (§4), code highlighting (§5), the read-mode extras (line breaks, clickable tasks, Copy buttons, §5) and list and quote editing (§5), moving tabs (§4, §10), Snip (§4), one tab per note (§6.4), recent notes (§4), renaming a note from its tab (§6.4).
 
 **v1 — deliberately out:** theme gallery, font choice, a settings screen (choices go through the command menu); folder or outline sidebar; split view; export to HTML or PDF; sync, accounts, sharing; plugins, AI features; Linux builds.
 
@@ -222,7 +227,7 @@ Labels and tooltips show the macOS keys (⌘ ⌥ ⇧ ⌃).
 
 **Menu bar.** macOS needs one: the webview's clipboard keys only work through an Edit menu.
 - SnipMD: About, Hide, Hide Others, Show All, Quit.
-- File: New Tab, Open…, Open Recent…, Save, Save As…, Close Tab, Reopen Closed Tab.
+- File: New Tab, Open…, Open Recent…, Save, Save As…, Rename…, Close Tab, Reopen Closed Tab.
 - Edit: Undo, Redo, Cut, Copy, Paste, Paste as Plain Text, Select All, Find, Replace.
 - View: Command Menu…, Read Mode, Enter Full Screen.
 - Window: Minimize, Zoom.
@@ -256,7 +261,7 @@ Every item runs the same command as its key. `Cmd+W` closes the tab, never the w
 | 4 | Image location | One folder per note, `<stem>.assets/` |
 | 5 | Finding notes | `Ctrl+P` over the notes used last (#93); no sidebar, no search through folders |
 | 6 | External change with local edits | Open disk version · Reload · Keep mine; a diff view later (#95) |
-| 7 | Rename | Save As to the same folder; SnipMD never deletes user files |
+| 7 | Rename | From the tab: the note and its image folder get the new name in the same folder (#59). Save As still leaves the original as it is |
 | 8 | Warning when quitting | None: autosave and the session already keep everything (§3.3) |
 | 9 | A companion in the app | Snip, a pixel crab in the tab bar: purple body, lime claws (no orange or red, which read as Claude's colour or as an error; no yellow, the warning colour); its friend swaps the two. One fixed look, switched off in the command menu, no colour choice. One Snip that walks to a tab's moment, not one per tab: a crab walking in every tab would cover the titles and keep the bar moving while you type (#72) |
 | — | Bundled single-file format | Not as working format (breaks plain files, costly autosave, binary diffs). TextPack export/import later (#94) |

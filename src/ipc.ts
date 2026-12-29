@@ -46,6 +46,16 @@ export function copyAssets(fromNote: string, toNote: string): Promise<PrefixMove
   return invoke<PrefixMove | null>('copy_assets', { fromNote, toNote });
 }
 
+/** Where a rename to `name` puts the note and how its image links change (null: no image folder). Rejects with why it cannot. */
+export function planRename(path: string, name: string): Promise<{ path: string; images: PrefixMove | null }> {
+  return invoke('plan_rename', { path, name });
+}
+
+/** Renames a note and its image folder; `text` is the note with its new image links, null without an image folder. */
+export function renameNote(path: string, name: string, text: string | null, format: TextFormat | null, expected: Expected): Promise<WriteOutcome> {
+  return invoke<WriteOutcome>('rename_note', { path, name, text, format, expected });
+}
+
 /** Documents\Notes, created if missing. */
 export function defaultNoteFolder(): Promise<string> {
   return invoke<string>('default_note_folder');

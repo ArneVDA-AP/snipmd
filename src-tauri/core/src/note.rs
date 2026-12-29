@@ -1,5 +1,6 @@
 //! Reading and writing one note (SPEC §6.1): the text with its format and stamp, and a write that
 //! refuses to go over a file that changed outside SnipMD since the tab last read or wrote it.
+use crate::assets::assets_dir_for;
 use crate::atomic::atomic_write;
 use crate::text::{self, TextFormat};
 use serde::{Deserialize, Serialize};
@@ -88,6 +89,11 @@ pub fn read(path: &Path) -> Result<NoteFile, String> {
 /// Enough of a note to read its format: sniff needs the BOM and the first line break.
 const HEAD_BYTES: u64 = 64 * 1024;
 
+/// The format a note on disk is stored in.
+pub(crate) fn format_of(p: &Path) -> io::Result<TextFormat> {
+    read_head(p).map(|head| text::sniff(&head))
+}
+
 fn read_head(p: &Path) -> io::Result<Vec<u8>> {
     let mut head = Vec::new();
     fs::File::open(p)?.take(HEAD_BYTES).read_to_end(&mut head)?;
@@ -111,8 +117,8 @@ pub fn write(path: &Path, content: &str, format: Option<TextFormat>, expected: O
     }
     let fmt = match format {
         Some(f) => f,
-        None => match read_head(path) {
-            Ok(head) => text::sniff(&head),
+        None => match format_of(path) {
+            Ok(found) => found,
             Err(e) if e.kind() == ErrorKind::NotFound => TextFormat::NEW_FILE,
             Err(e) => return Err(format!("Failed to read {name} before saving: {e}")),
         },
@@ -122,5 +128,27 @@ pub fn write(path: &Path, content: &str, format: Option<TextFormat>, expected: O
         Ok(Some(written)) => Ok(WriteOutcome::Written { written }),
         Ok(None) => Err(format!("{name} vanished right after it was written")),
         Err(e) => Err(format!("Failed to read the stamp of {name}: {e}")),
+    }
+}
+
+/// Why a new note cannot have this path: a note has it, or an image folder it would inherit.
+pub fn taken(note: &Path) -> io::Result<Option<String>> {
+    let name = note_name(note);
+    if note.try_exists()? {
+        return Ok(Some(format!("{name} already exists")));
+    }
+    Ok(assets_dir_for(note).try_exists()?.then(|| format!("An image folder for {name} already exists")))
+}
+
+/// Creates an empty note, so its name is taken from here on. Never over a file that is there.
+pub fn claim(note: &Path) -> Result<(), String> {
+    let failed = |e| format!("Failed to create {}: {e}", note_name(note));
+    if let Some(why) = taken(note).map_err(failed)? {
+        return Err(why);
+    }
+    match fs::OpenOptions::new().write(true).create_new(true).open(note) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Err(format!("{} already exists", note_name(note))),
+        Err(e) => Err(failed(e)),
     }
 }

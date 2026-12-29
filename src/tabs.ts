@@ -596,6 +596,17 @@ export async function cycle(delta: 1 | -1): Promise<void> {
   await activate(open[(idx + delta + open.length) % open.length].id);
 }
 
+/** Turns the name of a tab into a field to rename its note (SPEC §6.4). */
+export const startRename = (id: string): void => titlebar.rename(id);
+
+/** An untitled tab's own name, which its first save proposes. */
+export function nameUntitled(id: string, title: string): void {
+  const tab = openTab(id);
+  if (!tab) return;
+  tab.title = title;
+  changed({ immediate: true });
+}
+
 /** Marks a tab dirty without an edit (its file is gone), so the session keeps its text. */
 export function markDirty(id: string): void {
   const tab = getTab(id);
@@ -606,12 +617,14 @@ export function markDirty(id: string): void {
 
 /**
  * After a write or reload: stores the file's stamp, marks the tab clean if its text still equals
- * `text`, and sets the path after a first save or Save As. Also for a tab closed during the write.
+ * `text`, and sets the path after a first save, Save As or rename (`renamed`: the old path is gone).
+ * Also for a tab closed during the write.
  */
-export function markSaved(id: string, written: { text: string; stamp: DiskStamp; path?: string }): void {
+export function markSaved(id: string, written: { text: string; stamp: DiskStamp; path?: string; renamed?: boolean }): void {
   const tab = getTab(id);
   if (!tab) return;
   if (written.path) {
+    if (written.renamed) recent = recentWithout(tab.filePath!);
     tab.filePath = normPath(written.path);
     tab.title = basename(written.path);
     remember(tab.filePath);
