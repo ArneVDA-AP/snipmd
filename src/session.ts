@@ -117,12 +117,15 @@ export function parseSession(raw: string | null): SessionFile | null {
     return tab ? [{ tab, closedAt: Math.min(num(rec!.closedAt), Date.now()) }] : []; // a future stamp would outlive the 14 days
   });
   const active = str(d.activeTabId, '');
+  // A session from before the list starts with the notes it knows.
+  const recent = Array.isArray(d.recent) ? d.recent : [...tabs, ...closedTabs.map((c) => c.tab)].map((t) => t.filePath);
   return {
     version: 3,
     activeTabId: tabs.some((t) => t.id === active) ? active : tabs[0].id,
     lastFolder: typeof d.lastFolder === 'string' && d.lastFolder ? d.lastFolder : null,
     tabs,
     closedTabs,
+    recent: recent.filter((p): p is string => typeof p === 'string' && p !== '').map(normPath),
     settings: parseSettings(d.settings)
   };
 }

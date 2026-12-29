@@ -2,6 +2,11 @@
 
 All notable changes to SnipMD. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Open Recent (`Ctrl+P`, `⌘P` on macOS): a list of the notes used last. Type a few letters of the name or the folder and press Enter.
+
 ## [1.1.1] - 2026-12-28
 
 ### Added

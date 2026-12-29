@@ -41,6 +41,8 @@ interface Panes {
 let tabs: TabState[] = [];
 let activeId = '';
 let lastFolder: string | null = null;
+/** Paths of the notes used last, newest first (SPEC §4). */
+let recent: string[] = [];
 let panes: Panes;
 let titlebar: Titlebar;
 let editListener: (id: string) => void;
@@ -52,6 +54,7 @@ export function initTabs(p: Panes, t: Titlebar, onEdit: (id: string) => void): v
   editListener = onEdit;
   tabs = [];
   activeId = '';
+  recent = [];
   initRegistry({ filePathOf: (id) => getTab(id)?.filePath ?? null, onChange: onDocChange });
 }
 
@@ -117,6 +120,17 @@ export function loadText(tab: TabState, text: string): void {
   if (tab.id === activeId) void refreshRead();
 }
 export const getLastFolder = (): string | null => lastFolder;
+
+const RECENT_MAX = 50;
+
+const recentWithout = (path: string): string[] => recent.filter((p) => !samePath(p, path));
+const remember = (path: string): void => void (recent = [path, ...recentWithout(path)].slice(0, RECENT_MAX));
+
+/** The notes used last, newest first, without the one on screen. */
+export function recentNotes(): string[] {
+  const shown = getActiveTab()?.filePath;
+  return shown ? recentWithout(shown) : recent;
+}
 
 /** SPEC §7: the last 20 closed tabs or 14 days, whichever is shorter. */
 const CLOSED_MAX = 20;
@@ -190,7 +204,7 @@ export function snapshot(): SessionFile {
   const copies = getTabs().map(({ readFind, ...t }) => ({ ...t, content: diskIsSource(t) ? '' : textOf(t) }));
   // Closed tabs keep their text, also when clean: the file may be gone by the time one is restored.
   const closed: ClosedTab[] = closedTabs().map(({ closedAt, readFind, ...t }) => ({ tab: { ...t, content: textOf(t) }, closedAt: closedAt! }));
-  return { version: 3, activeTabId: activeId, lastFolder, tabs: copies, closedTabs: closed, settings: settingsSnapshot() };
+  return { version: 3, activeTabId: activeId, lastFolder, tabs: copies, closedTabs: closed, recent, settings: settingsSnapshot() };
 }
 
 /**
@@ -240,6 +254,7 @@ export async function restore(s: SessionFile): Promise<void> {
   // An early Untitled-N was numbered before the session's own were known.
   for (const t of early) if (!t.filePath && tabs.some((o) => o !== t && o.title === t.title)) t.title = untitledTitle();
   lastFolder = s.lastFolder;
+  for (const p of [...recent, ...s.recent].reverse()) remember(p); // oldest first: what was opened meanwhile stays in front
   pruneClosed(Date.now());
   if (open.length === 0) return newUntitled();
   if (shown && active === shown.id) return changed();
@@ -297,6 +312,7 @@ export async function activate(id: string): Promise<void> {
   if (!tab) return;
   captureVisible();
   activeId = tab.id;
+  if (tab.filePath) remember(tab.filePath);
   ensureState(tab);
   panes.editor.hidden = tab.mode !== 'edit';
   panes.read.hidden = tab.mode !== 'read';
@@ -425,6 +441,11 @@ async function openNote(norm: string): Promise<void> {
     await addTab(basename(norm), norm, note.text, { disk: note.stamp, format: note.format });
   } catch (err) {
     showError(`open ${basename(norm)}`, err);
+    // Last in the list, not out of it: its drive may be back tomorrow.
+    const others = recentWithout(norm);
+    if (others.length === recent.length) return;
+    recent = [...others, norm];
+    scheduleSessionSave();
   }
 }
 
@@ -593,6 +614,7 @@ export function markSaved(id: string, written: { text: string; stamp: DiskStamp;
   if (written.path) {
     tab.filePath = normPath(written.path);
     tab.title = basename(written.path);
+    remember(tab.filePath);
     redrawImages(id); // image links now resolve against the new folder
   }
   tab.disk = written.stamp;

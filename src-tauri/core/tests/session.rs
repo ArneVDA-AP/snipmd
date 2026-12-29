@@ -92,7 +92,7 @@ mod texts {
     use super::dir;
     use serde_json::{json, Value};
     use snipmd_core::paths::AllowedSet;
-    use snipmd_core::session::{drop_unallowed, known_texts, live_tabs, tabs, file_path};
+    use snipmd_core::session::{allow_paths, drop_unallowed, known_texts, live_tabs, tabs, file_path};
     use std::fs;
     use std::path::Path;
 
@@ -196,5 +196,29 @@ mod texts {
         assert_eq!(drop_unallowed(&mut planted, &allowed), 2);
         assert_eq!(planted, json!({ "tabs": [{ "id": "t", "filePath": null }], "lastFolder": null }));
         assert_eq!(drop_unallowed(&mut planted, &allowed), 0);
+    }
+
+    #[test]
+    fn a_recent_note_outside_the_allowed_set_is_taken_out_of_the_list() {
+        let mut allowed = AllowedSet::new();
+        allowed.allow_note(Path::new("C:/n/d1.md"));
+        let mut s = json!({ "recent": ["C:/Windows/win.ini", "C:/n/d1.md", 7, "C:/n/other.md"] });
+        assert_eq!(drop_unallowed(&mut s, &allowed), 3);
+        assert_eq!(s["recent"], json!(["C:/n/d1.md"]));
+    }
+
+    #[test]
+    fn every_path_a_stored_session_names_is_allowed_after_a_restart() {
+        let mut s = session();
+        s["recent"] = json!(["D:/old/r1.md", 7]);
+        let mut allowed = AllowedSet::new();
+        allow_paths(&s, &mut allowed);
+        s["recent"] = json!(["D:/old/r1.md"]);
+        let stored = s.clone();
+        assert_eq!(drop_unallowed(&mut s, &allowed), 0);
+        assert_eq!(s, stored);
+        for odd in [json!({}), json!({ "recent": "C:/n/d1.md" }), json!([1])] {
+            allow_paths(&odd, &mut allowed);
+        }
     }
 }

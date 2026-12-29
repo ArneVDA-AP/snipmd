@@ -333,7 +333,10 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--line-strong
 .cmdmenu-row { display: flex; align-items: center; gap: var(--s2); height: 28px; padding: 0 var(--s2); border-radius: var(--r-sm); color: var(--text); font-size: var(--fs-ui); cursor: default; }
 .cmdmenu-row:hover, .cmdmenu-row.selected { background: var(--hover); }
 .cmdmenu-check { width: 14px; flex: none; color: var(--accent); }
-.cmdmenu-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdmenu-title, .cmdmenu-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdmenu-title { flex: 1 1 auto; }
+/* The folder gives way before the name; a smaller factor takes a part of a pixel off the name, which cuts it. */
+.cmdmenu-detail { flex: 0 100000 auto; color: var(--text-muted); font-size: var(--fs-caption); }
 .cmdmenu-row kbd { flex: none; color: var(--text-muted); font: inherit; font-size: var(--fs-caption); }
 
 /* Code highlighting (SPEC §5): the same tok-* colours in writing and reading. */

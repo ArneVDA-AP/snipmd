@@ -1,14 +1,15 @@
-// Command menu (SPEC §4): a filter field and a short list, shown as the keyed top info bar.
+// Command menu (SPEC §4): a filter field and a short list, shown as the keyed top info bar. The recent
+// notes are the same bar with other rows.
 import { plainField } from './dom';
 import { showInfo } from './infobar';
 import { keys } from './platform';
 
 const KEY = 'command-menu';
 
-export interface Command {
-  /** Also the name the macOS menu bar sends (SPEC §13). */
-  id: string;
+export interface MenuRow {
   title: string;
+  /** Shown after the title, and found by the filter too. */
+  detail?: string;
   /** Written the Windows way (`Ctrl+Shift+S`) and shown through `keys()`; app.ts binds the key from it. */
   keys?: string;
   run: () => unknown;
@@ -16,26 +17,32 @@ export interface Command {
   checked?: () => boolean;
 }
 
-/** Closes the open menu; null while none is open. The info bar owns the bar, this only its close. */
-let close: (() => void) | null = null;
+export interface Command extends MenuRow {
+  /** Also the name the macOS menu bar sends (SPEC §13). */
+  id: string;
+}
 
-export function toggleCommandMenu(source: () => readonly Command[]): void {
-  if (close) return close();
+/** The open menu; null while none is open. The info bar owns the bar, this only its close. */
+let open: { label: string; close: () => void } | null = null;
+
+/** Shows these rows, in place of those of another open menu. Closes the menu when it is this one that is open. */
+export function toggleMenu(label: string, placeholder: string, rows: readonly MenuRow[]): void {
+  if (open?.label === label) return open.close();
 
   const body = document.createElement('div');
   body.className = 'cmdmenu';
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'cmdmenu-input';
-  input.placeholder = 'Type a command';
-  input.setAttribute('aria-label', 'Command');
+  input.placeholder = placeholder;
+  input.setAttribute('aria-label', label);
   plainField(input);
   const list = document.createElement('div');
   list.className = 'cmdmenu-list';
   list.setAttribute('role', 'listbox');
   body.append(input, list);
 
-  let shown: Command[] = [];
+  let shown: MenuRow[] = [];
   let selected = 0;
 
   const paint = (): void => {
@@ -49,13 +56,16 @@ export function toggleCommandMenu(source: () => readonly Command[]): void {
 
   const rebuild = (): void => {
     const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-    shown = source().filter((c) => words.every((w) => c.title.toLowerCase().includes(w)));
+    shown = rows.filter((c) => {
+      const text = `${c.title} ${c.detail ?? ''}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
     selected = Math.min(selected, Math.max(0, shown.length - 1));
     list.replaceChildren(...shown.map(rowFor));
     paint();
   };
 
-  const rowFor = (c: Command, i: number): HTMLElement => {
+  const rowFor = (c: MenuRow, i: number): HTMLElement => {
     const row = document.createElement('div');
     row.className = 'cmdmenu-row';
     row.setAttribute('role', 'option');
@@ -71,6 +81,12 @@ export function toggleCommandMenu(source: () => readonly Command[]): void {
     title.className = 'cmdmenu-title';
     title.textContent = c.title;
     row.append(title);
+    if (c.detail) {
+      const detail = document.createElement('span');
+      detail.className = 'cmdmenu-detail';
+      detail.textContent = detail.title = c.detail;
+      row.append(detail);
+    }
     if (c.keys) {
       const k = document.createElement('kbd');
       k.textContent = keys(c.keys);
@@ -88,7 +104,7 @@ export function toggleCommandMenu(source: () => readonly Command[]): void {
   const choose = (): void => {
     const c = shown[selected];
     if (!c) return;
-    if (!c.checked) close!();
+    if (!c.checked) open!.close();
     void c.run();
     if (c.checked) rebuild();
   };
@@ -109,6 +125,6 @@ export function toggleCommandMenu(source: () => readonly Command[]): void {
   });
 
   rebuild();
-  close = showInfo({ kind: 'info', key: KEY, text: '', body, onClose: () => (close = null) });
+  open = { label, close: showInfo({ kind: 'info', key: KEY, text: '', body, onClose: () => (open = null) }) };
   input.focus();
 }

@@ -40,7 +40,7 @@ fn dropped(app: &AppHandle) -> std::sync::MutexGuard<'_, AllowedSet> {
     app.state::<Dropped>().inner().0.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The one path into the allowed set for a note. The asset protocol scope is not widened
+/// The one path into the allowed set for a note the user opens (`session::allow_paths` has those of the session). The asset protocol scope is not widened
 /// here: it gets single image files, granted where Rust hands an image path to the frontend.
 fn allow_note(app: &AppHandle, note: &Path) {
     allowed(app).allow_note(note);
@@ -412,12 +412,7 @@ fn load_session(app: AppHandle) -> Result<SessionLoad, String> {
         session::Loaded::SetAside(p) => return Ok(SessionLoad { raw: None, set_aside: Some(p.to_string_lossy().into_owned()) }),
     };
     let Ok(parsed) = serde_json::from_str::<Value>(&raw) else { unreachable!("checked by session::load") };
-    for p in session::tabs(&parsed).into_iter().filter_map(session::file_path) {
-        allow_note(&app, Path::new(p));
-    }
-    if let Some(folder) = parsed.get("lastFolder").and_then(Value::as_str) {
-        allowed(&app).allow_note_folder(Path::new(folder));
-    }
+    session::allow_paths(&parsed, &mut allowed(&app));
     Ok(SessionLoad { raw: Some(raw), set_aside: None })
 }
 

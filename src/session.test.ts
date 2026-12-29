@@ -17,6 +17,7 @@ describe('parseSession', () => {
         { id: 'b', title: 'Untitled-3', filePath: null, content: 'x', dirty: true, mode: 'read', cursor: 0, scrollTop: 0, disk: null, format: null }
       ],
       closedTabs: [],
+      recent: ['C:/n/a.md', 'C:/n/old.md'],
       settings: { lineBreaks: true, taskClicks: false, copyCode: true, findCount: false, spellCheck: true, pet: false }
     };
     expect(parseSession(JSON.stringify(s))).toEqual(s);
@@ -25,6 +26,13 @@ describe('parseSession', () => {
   it('a session written before the command menu gets the default toggles', () => {
     const s = parseSession(JSON.stringify({ tabs: [{ id: 'a' }] }))!;
     expect(s.settings).toEqual(parseSettings(undefined));
+  });
+
+  it('recent notes: a session from before the list starts with its open and closed notes, and what is not a path is left out', () => {
+    const tabs = [{ id: 'a', filePath: 'C:/n/a.md' }, { id: 'u' }];
+    const closedTabs = [{ tab: { id: 'c', filePath: 'C:/n/c.md' }, closedAt: 1 }];
+    expect(parseSession(JSON.stringify({ tabs, closedTabs }))!.recent).toEqual(['C:/n/a.md', 'C:/n/c.md']);
+    expect(parseSession(JSON.stringify({ tabs, closedTabs, recent: ['C:\\n\\b.md', 7, '', null] }))!.recent).toEqual(['C:/n/b.md']);
   });
 
   it('reads the prototype format', () => {
@@ -107,7 +115,7 @@ describe('session writes', () => {
     vi.mocked(info.clearInfo).mockReset();
     m = await import('./session');
     n = 0;
-    m.bindSessionSource(() => ({ version: 3, activeTabId: `a${++n}`, lastFolder: null, tabs: [], closedTabs: [], settings: parseSettings(undefined) }));
+    m.bindSessionSource(() => ({ version: 3, activeTabId: `a${++n}`, lastFolder: null, tabs: [], closedTabs: [], recent: [], settings: parseSettings(undefined) }));
   });
   afterEach(() => vi.useRealTimers());
 
@@ -160,7 +168,7 @@ describe('session writes', () => {
   });
 
   it('a failed write is retried by the next save of the same snapshot', async () => {
-    m.bindSessionSource(() => ({ version: 3, activeTabId: 'a', lastFolder: null, tabs: [], closedTabs: [], settings: parseSettings(undefined) }));
+    m.bindSessionSource(() => ({ version: 3, activeTabId: 'a', lastFolder: null, tabs: [], closedTabs: [], recent: [], settings: parseSettings(undefined) }));
     vi.mocked(ipc.saveSessionRaw).mockRejectedValueOnce(new Error('locked'));
     await m.flushSession();
     await m.flushSession();

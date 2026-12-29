@@ -3,7 +3,7 @@ import { Titlebar } from './titlebar';
 import { focusInfobar, mountInfobar, showError, showInfo } from './infobar';
 import { loadSession, scheduleSessionSave } from './session';
 import { getSetting, initSettings, parseSettings, SETTINGS, toggleSetting } from './settings';
-import { toggleCommandMenu, type Command } from './commandMenu';
+import { toggleMenu, type Command } from './commandMenu';
 import type { SettingKey } from './types';
 import { flushDirty, saveAs, saveTab, scheduleAutosave } from './saving';
 import { startExternalWatch } from './external';
@@ -14,6 +14,7 @@ import { getView } from './editor/registry';
 import { pastePlainText } from './editor/paste';
 import { closeTabWithRestore, restoreClosedTab } from './closedTabs';
 import { IS_MAC } from './platform';
+import { basename, dirname } from './paths';
 import { mountPet, showPet } from './pet';
 import {
   getCliStartupFiles,
@@ -44,6 +45,7 @@ import {
   openPath,
   openPaths,
   preloadReader,
+  recentNotes,
   restore,
   toggleMode
 } from './tabs';
@@ -90,10 +92,19 @@ function find(replace: boolean): unknown {
   return replace ? replaceFromRead() : findInRead();
 }
 
+function openRecent(): void {
+  const rows = recentNotes().map((path) => {
+    const folder = dirname(path);
+    return { title: basename(path), detail: IS_MAC ? folder : folder.replaceAll('/', '\\'), run: () => openPath(path) };
+  });
+  toggleMenu('Recent note', rows.length > 0 ? 'Open a recent note' : 'No other recent notes yet', rows);
+}
+
 /** SPEC §4, §10, §13. The page's commands: the keys, the macOS menu bar and the command menu all run these. */
 const COMMANDS: readonly Command[] = [
   { id: 'new-tab', title: 'New Tab', keys: 'Ctrl+T', run: () => newUntitled() },
   { id: 'open', title: 'Open…', keys: 'Ctrl+O', run: () => pickFileToOpen().then((p) => (p ? openPath(p) : undefined)) },
+  { id: 'open-recent', title: 'Open Recent…', keys: 'Ctrl+P', run: () => openRecent() },
   { id: 'save', title: 'Save', keys: 'Ctrl+S', run: () => onActive(saveTab) },
   { id: 'save-as', title: 'Save As…', keys: 'Ctrl+Shift+S', run: () => onActive(saveAs) },
   { id: 'close-tab', title: 'Close Tab', keys: 'Ctrl+W', run: () => onActive(closeTabWithRestore) },
@@ -103,7 +114,7 @@ const COMMANDS: readonly Command[] = [
   { id: 'replace', title: 'Replace', get keys() { return IS_MAC ? 'Ctrl+Alt+F' : 'Ctrl+H'; }, run: () => find(true) },
   { id: 'tab-left', title: 'Move Tab Left', keys: 'Ctrl+Shift+PageUp', run: () => moveActive(-1) },
   { id: 'tab-right', title: 'Move Tab Right', keys: 'Ctrl+Shift+PageDown', run: () => moveActive(1) },
-  { id: 'command-menu', title: 'Command Menu', keys: 'Ctrl+Shift+P', run: () => toggleCommandMenu(menuRows) },
+  { id: 'command-menu', title: 'Command Menu', keys: 'Ctrl+Shift+P', run: () => toggleMenu('Command', 'Type a command', menuRows) },
   ...(Object.keys(SETTINGS) as SettingKey[]).map((key): Command => ({
     id: `toggle:${key}`,
     title: SETTINGS[key].title,
@@ -135,7 +146,7 @@ function tabKeyFor(e: KeyboardEvent): (() => unknown) | undefined {
 const runCommand = (id: string): unknown => COMMANDS.find((c) => c.id === id)?.run();
 
 /** The menu lists every command but itself: picking it would only close and reopen the menu. */
-const menuRows = () => COMMANDS.filter((c) => c.id !== 'command-menu');
+const menuRows = COMMANDS.filter((c) => c.id !== 'command-menu');
 
 /**
  * SPEC §10. The command for a Ctrl (or Meta) key, read from the labels: `e.key` lower-cased with
@@ -163,14 +174,13 @@ function cycleRegion(titlebar: Titlebar, back: boolean): void {
 
 /**
  * WebView2's own browser keys: reload (F5, Ctrl+R) would drop undo history and any image still
- * saving; print, history, downloads, source and caret browsing open things SnipMD does not have.
+ * saving; history, downloads, source and caret browsing open things SnipMD does not have.
  */
 function isBrowserKey(e: KeyboardEvent): boolean {
   const k = e.key.toLowerCase();
   if (k === 'f3' || k === 'f5' || k === 'f7' || k === 'browserback' || k === 'browserforward' || k === 'browserrefresh') return true;
   if (e.altKey && (k === 'arrowleft' || k === 'arrowright')) return true;
-  // Ctrl+Shift+P is the command menu; Ctrl+P alone stays print.
-  return commandKey(e) && !e.altKey && ['r', 'p', 'j', 'u'].includes(k) && !(k === 'p' && e.shiftKey);
+  return commandKey(e) && !e.altKey && ['r', 'j', 'u'].includes(k);
 }
 
 /** The browser menu (Back, Reload, Print) only where text is: the note, inputs and selected read-mode text. */
